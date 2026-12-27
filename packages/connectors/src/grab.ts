@@ -1,4 +1,5 @@
 import { load } from "cheerio/slim";
+import { z } from "zod";
 
 export const gmailQuery =
 	'from:no-reply@grab.com subject:"Your Grab E-Receipt" newer_than:1y';
@@ -6,6 +7,22 @@ export const gmailQuery =
 function lines(html: string) {
 	const $ = load(html);
 	$("script,style,iframe,img,svg,template,noscript,[hidden]").remove();
+	// Convert only explicit five-column item rows. Ignore layout tables.
+	$("tr").each((_, tr) => {
+		const cells = $(tr)
+			.children("td")
+			.map((_, td) => $(td).text().trim())
+			.get();
+		if (
+			cells.length !== 5 ||
+			!cells[0] ||
+			!/^[1-9]\d?$/.test(cells[0]) ||
+			$(tr).find("table").length
+		)
+			return;
+		const [count, name, size, extras, price] = cells;
+		$(tr).text(`${count} x ${name} | ${size} | ${extras} | ${price}`);
+	});
 	$("br").replaceWith("\n");
 	$("p,div,tr,li").append("\n");
 	$("td,th").append(" ");
@@ -24,6 +41,22 @@ export function parseGrab(from: string, subject: string, html: string) {
 	)
 		return null;
 	const rows = lines(html);
+	const merchants = rows.filter((r) =>
+		/^(Restaurant|Merchant|Store|ร้านค้า|ร้านอาหาร)\s*:\s*/i.test(r),
+	);
+	const dates = rows.filter((r) =>
+		/^(Order Date|Ordered At|Date|วันที่)\s*:\s*/i.test(r),
+	);
+	if (merchants.length > 1 || dates.length > 1) return null;
+	const merchant = merchants[0]?.replace(/^[^:]+:\s*/, "").trim();
+	const date = dates[0]?.replace(/^[^:]+:\s*/, "").trim();
+	if (merchants.length && !merchant) return null;
+	if (
+		dates.length &&
+		!z.union([z.iso.date(), z.iso.datetime({ offset: true })]).safeParse(date)
+			.success
+	)
+		return null;
 	const services = rows.filter((s) =>
 		/^Grab(Food|Mart|Car|Bike|Taxi)$/i.test(s),
 	);
@@ -76,5 +109,5 @@ export function parseGrab(from: string, subject: string, html: string) {
 		});
 	}
 	if (!items.length && status === "delivered") return null;
-	return { id, kind, status, items };
+	return { id, kind, status, items, merchant, date };
 }

@@ -13,3 +13,10 @@ coverage/
 *.sql.gz
 *.dump
 private/
+
+client*.json
+*.enc
+*.p12
+*.pfx
+*.sqlite*
+private-probe-*/

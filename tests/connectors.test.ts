@@ -15,6 +15,8 @@ test("GrabFood retains modifiers without inferring consumption", () => {
 	);
 	assert.deepEqual(data, {
 		kind: "grabfood",
+		merchant: undefined,
+		date: undefined,
 		id: "TEST-001",
 		status: "delivered",
 		items: [
@@ -98,4 +100,18 @@ test("sleep requires a stage and positive duration", () => {
 
 test("multiple booking IDs require review", () => {
 	assert.equal(parse(`${html}<p>Booking ID: OTHER</p>`), null);
+});
+
+test("table items, date and store including Thai labels", () => {
+	const body =
+		"<div>GrabMart<br>Order ID: TEST-21<br>Delivered<br>วันที่: 2026-01-02<br>ร้านค้า: Test</div><table><tr><td>3</td><td>Rice</td><td>L</td><td>No Sauce</td><td>90 THB</td></tr></table>";
+	const order = parse(body);
+	assert.equal(order?.merchant, "Test");
+	assert.equal(order?.date, "2026-01-02");
+	assert.equal(order?.items[0]?.quantity, 3);
+	assert.equal(order?.items[0]?.name, "Rice");
+	assert.equal(order?.items[0]?.size, "L");
+	assert.deepEqual(order?.items[0]?.modifiers, ["No Sauce"]);
+	assert.equal(parse(body.replace("2026-01-02", "2026-02-30")), null);
+	assert.equal(parse(`${body}<p>Merchant: Other</p>`), null);
 });
