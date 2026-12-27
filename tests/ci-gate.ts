@@ -1,0 +1,1 @@
+const syntheticValue: number = "synthetic";
