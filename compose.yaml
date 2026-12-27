@@ -67,7 +67,9 @@ services:
       context: .
       dockerfile: infra/Dockerfile
     command: ["node", "apps/api/main.js"]
-    environment: *storage
+    environment:
+      <<: *storage
+      OWNER_PASSKEY: ${OWNER_PASSKEY:-}
     networks: [front, data]
     depends_on: &stores
       postgres: {condition: service_healthy}

@@ -34,5 +34,5 @@ export function storageService(worker = false) {
 		redis.disconnect();
 		await sql.end({ timeout: 1 });
 	});
-	return app;
+	return { app, sql, redis };
 }
