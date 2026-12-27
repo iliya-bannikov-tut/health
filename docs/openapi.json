@@ -1,0 +1,170 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Health Hub Sources",
+    "version": "0.1.0"
+  },
+  "components": {
+    "securitySchemes": {
+      "owner": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-hub"
+      }
+    }
+  },
+  "security": [
+    {
+      "owner": []
+    }
+  ],
+  "paths": {
+    "/sources": {
+      "get": {
+        "summary": "Источники",
+        "parameters": [],
+        "responses": {
+          "400": {
+            "description": "Неверный Host"
+          },
+          "401": {
+            "description": "Нет сессии владельца"
+          },
+          "200": {
+            "description": "HTML страницы",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/gmail/start": {
+      "post": {
+        "summary": "Запуск OAuth",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Неверный Host"
+          },
+          "401": {
+            "description": "Нет сессии владельца"
+          },
+          "403": {
+            "description": "Недопустимый Origin"
+          },
+          "303": {
+            "description": "Перенаправление",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/gmail/callback": {
+      "get": {
+        "summary": "Возврат Google",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "state",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "code",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "error",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Неверный Host"
+          },
+          "401": {
+            "description": "Нет сессии владельца"
+          },
+          "303": {
+            "description": "Перенаправление",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/gmail/disconnect": {
+      "post": {
+        "summary": "Отключение",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Неверный Host"
+          },
+          "401": {
+            "description": "Нет сессии владельца"
+          },
+          "403": {
+            "description": "Недопустимый Origin"
+          },
+          "303": {
+            "description": "Перенаправление",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

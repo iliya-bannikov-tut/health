@@ -7,16 +7,19 @@
   },
   "packageManager": "npm@11.19.1",
   "scripts": {
-    "lint": "biome check packages tests",
+    "lint": "biome check apps packages tests",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.test.ts",
     "build": "tsc",
     "probe": "node packages/connectors/src/probe.ts",
     "gmail": "node packages/connectors/src/gmail.ts",
-    "phone": "node packages/connectors/src/phone.ts"
+    "phone": "node packages/connectors/src/phone.ts",
+    "demo": "node apps/api/demo.ts"
   },
   "dependencies": {
+    "@fastify/cookie": "11.1.6",
     "cheerio": "1.2.0",
+    "fastify": "5.12.10",
     "google-auth-library": "11.4.1",
     "zod": "4.6.7"
   },

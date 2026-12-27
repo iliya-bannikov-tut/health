@@ -4,5 +4,5 @@
     "noUncheckedIndexedAccess":true, "skipLibCheck":true,
     "rewriteRelativeImportExtensions":true, "outDir":"dist", "rootDir":"."
   },
-  "include":["packages/**/*.ts","tests/**/*.ts"]
+  "include":["apps/**/*.ts","packages/**/*.ts","tests/**/*.ts"]
 }
