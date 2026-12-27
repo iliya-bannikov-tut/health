@@ -1,36 +1,71 @@
-import { load } from "cheerio/slim";
+import { type DefaultTreeAdapterTypes, parseFragment } from "parse5";
 import { z } from "zod";
 
 export const gmailQuery =
 	'from:no-reply@grab.com subject:"Your Grab E-Receipt" newer_than:1y';
 
+const ignored = new Set([
+	"script",
+	"style",
+	"iframe",
+	"img",
+	"svg",
+	"template",
+	"noscript",
+]);
 function lines(html: string) {
-	const $ = load(html);
-	$("script,style,iframe,img,svg,template,noscript,[hidden]").remove();
-	// Convert only explicit five-column item rows. Ignore layout tables.
-	$("tr").each((_, tr) => {
-		const cells = $(tr)
-			.children("td")
-			.map((_, td) => $(td).text().trim())
-			.get();
+	if (Buffer.byteLength(html) > 1024 * 1024) return [];
+	let invalid = false;
+	function render(
+		node: DefaultTreeAdapterTypes.ChildNode,
+		depth: number,
+	): string {
+		if (depth > 100) {
+			invalid = true;
+			return "";
+		}
+		if ("value" in node) return node.value;
 		if (
-			cells.length !== 5 ||
-			!cells[0] ||
-			!/^[1-9]\d?$/.test(cells[0]) ||
-			$(tr).find("table").length
+			!("tagName" in node) ||
+			ignored.has(node.tagName) ||
+			node.attrs.some((a) => a.name === "hidden")
 		)
-			return;
-		const [count, name, size, extras, price] = cells;
-		$(tr).text(`${count} x ${name} | ${size} | ${extras} | ${price}`);
-	});
-	$("br").replaceWith("\n");
-	$("p,div,tr,li").append("\n");
-	$("td,th").append(" ");
-	return $.root()
-		.text()
-		.split(/\r?\n/)
-		.map((s) => s.trim().replace(/\s+/g, " "))
-		.filter(Boolean);
+			return "";
+		const tag = node.tagName;
+		if (tag === "br") return "\n";
+		const children = node.childNodes.map((child) => render(child, depth + 1));
+		if (tag === "tr") {
+			const cells = children
+				.filter((_, i) => {
+					const child = node.childNodes[i];
+					return child && "tagName" in child && child.tagName === "td";
+				})
+				.map((value) => value.trim());
+			if (
+				cells.length === 5 &&
+				/^[1-9]\d?$/.test(cells[0] ?? "") &&
+				!cells.some((v) => v.includes("\n"))
+			) {
+				const [count, name, size, extras, price] = cells;
+				return `${count} x ${name} | ${size} | ${extras} | ${price}\n`;
+			}
+		}
+		const end = ["p", "div", "tr", "li", "table"].includes(tag)
+			? "\n"
+			: tag === "td" || tag === "th"
+				? " "
+				: "";
+		return children.join("") + end;
+	}
+	const text = parseFragment(html)
+		.childNodes.map((node) => render(node, 0))
+		.join("");
+	return invalid
+		? []
+		: text
+				.split(/\r?\n/)
+				.map((s) => s.trim().replace(/\s+/g, " "))
+				.filter(Boolean);
 }
 
 // Narrow prototype for decoded messages. Unknown layouts require review.

@@ -115,3 +115,12 @@ test("table items, date and store including Thai labels", () => {
 	assert.equal(parse(body.replace("2026-01-02", "2026-02-30")), null);
 	assert.equal(parse(`${body}<p>Merchant: Other</p>`), null);
 });
+
+test("ignore inactive markup and reject excessive receipt size or nesting", () => {
+	assert.deepEqual(
+		parse(`${html}<template>Cancelled</template><div hidden>Cancelled</div>`),
+		parse(html),
+	);
+	assert.equal(parse(html + "<div>".repeat(110)), null);
+	assert.equal(parse(html + " ".repeat(1024 * 1024)), null);
+});
