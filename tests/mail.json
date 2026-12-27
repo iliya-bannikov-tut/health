@@ -1,0 +1,5 @@
+{
+	"from": "no-reply@grab.com",
+	"subject": "Your Grab E-Receipt",
+	"html": "<div>GrabFood</div><p>Order ID: TEST-001</p><p>Delivered</p><div>2 x Rice | L | No Sauce, Egg | 120.50 THB</div>"
+}

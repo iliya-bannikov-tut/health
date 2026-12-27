@@ -1,0 +1,2 @@
+# Preserve Markdown hard breaks in the original specification.
+docs/SPECIFICATION.md whitespace=-blank-at-eol
