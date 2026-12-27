@@ -63,3 +63,5 @@
 
 - .github/workflows/ci.yml запускает проверки на push и pull_request. actionlint 1.7.12 проверил workflow. Локальная проба с несовместимыми типами завершилась ошибкой TS2322. После удаления временного примера typecheck прошёл. Тест Compose проверен в 1.1.
 - До 1.3 проверить публикацию workflow, фактический результат GitHub Actions и поведение на ошибке в тестовой ветке.
+
+- На изолированной ветке ci/verify-type-gate-7357290 [проверка отказа](https://github.com/iliya-bannikov-tut/health/actions/runs/52153791186) остановилась на typecheck, тесты и build пропущены. Временная ошибка удалена перед проверкой PR.

@@ -1,1 +1,0 @@
-const syntheticValue: number = "synthetic";
