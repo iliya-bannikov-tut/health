@@ -25,7 +25,6 @@ export function storageService(worker = false) {
 		const [, pong] = await Promise.all([sql`select 1`, redis.ping()]);
 		return pong === "PONG" && (!worker || (await redis.exists(key)) === 1);
 	});
-	// Keep a short lease even with no jobs. Queue consumption starts in 1.6.
 	const timer = worker
 		? setInterval(() => redis.set(key, "alive", "EX", 6).catch(() => {}), 1500)
 		: undefined;

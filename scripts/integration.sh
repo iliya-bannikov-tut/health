@@ -3,6 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 project="hub-test-$(node -p 'crypto.randomUUID()')"
 export WEB_PORT=0
+export WORKER_OWNER_ID=00000000-0000-4000-8000-000000000001
 # Keep developer overrides and credentials out of this disposable project.
 unset OWNER_PASSKEY DB_PASSWORD POSTGRES_PASSWORD REDIS_PASSWORD
 stack() { docker compose --env-file .env.example -p "$project" "$@"; }
@@ -32,7 +33,7 @@ db "insert into users(user_id) values ('00000000-0000-4000-8000-000000000001'), 
     insert into profiles(user_id) values ('00000000-0000-4000-8000-000000000001')"
 stack run --rm -T migrate
 stack run --rm -T migrate
-test "$(db 'select count(*) from drizzle.__drizzle_migrations')" -ge 3
+test "$(db 'select count(*) from drizzle.__drizzle_migrations')" -ge 4
 stack run --rm --no-deps -T worker node --input-type=module <tests/rls.mjs
 stack up -d --wait redis
 stack run --rm --no-deps -T api node --input-type=module <tests/auth.mjs
@@ -46,6 +47,21 @@ test "$(db "select rolsuper or rolbypassrls from pg_roles where rolname='hub_app
 db 'create table restart_probe(id int primary key); insert into restart_probe values(42)'
 cache set hub:test synthetic
 verify
+# Keep committed work pending until after the forced interruption.
+stack exec -T api node --input-type=module <tests/outbox.mjs
+test "$(db "select count(*) from outbox where status='pending'")" = 2
+stack stop -t 0 worker redis
+db "update outbox set publish_at=now() where status='pending'"
+up
+for attempt in {1..40}; do
+  if test "$(db "select count(*) from outbox where status='pending'")" = 0; then break; fi
+  sleep 1
+done
+test "$(db "select attempts from outbox where status='dead'")" = 3
+test "$(db "select count(*) from outbox where status='done'")" = 1
+stack exec -T api node --input-type=module <tests/outbox.mjs
+test "$(db "select count(*) from audit_events where action='batch.received'")" = 1
+echo "Outbox recovery and dead-letter checks passed"
 stack restart
 up
 verify
@@ -68,4 +84,5 @@ done
 stack down
 up
 verify
+test "$(db "select count(*) from audit_events where action='batch.received'")" = 1
 echo "Persistence and recovery passed"

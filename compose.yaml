@@ -78,7 +78,9 @@ services:
     <<: *app
     pull_policy: never
     command: ["node", "apps/worker/main.js"]
-    environment: *storage
+    environment:
+      <<: *storage
+      WORKER_OWNER_ID: ${WORKER_OWNER_ID:-}
     networks: [data]
     depends_on: *stores
   web:

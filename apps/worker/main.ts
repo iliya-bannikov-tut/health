@@ -1,3 +1,49 @@
+import { Queue, Worker } from "bullmq";
 import { storageService } from "../../packages/runtime/storage.ts";
+import { consume, due } from "../../packages/storage/outbox.ts";
 
-await storageService(true).app.listen({ host: "0.0.0.0", port: 3000 });
+const { app, sql } = storageService(true);
+const owner = process.env.WORKER_OWNER_ID;
+if (owner) {
+	const options = {
+		connection: { host: "redis", password: process.env.REDIS_PASSWORD },
+		prefix: "hub",
+	};
+	const queue = new Queue("outbox", options);
+	const worker = new Worker(
+		"outbox",
+		async (job) => {
+			if (typeof job.id === "string") await consume(sql, owner, job.id);
+		},
+		{ ...options, concurrency: 2 },
+	);
+	// Do not include payloads or Redis configuration in logs.
+	queue.on("error", () => {});
+	worker.on("error", () => {});
+	let busy = false;
+	const timer = setInterval(async () => {
+		if (busy) return;
+		busy = true;
+		try {
+			const jobs = await due(sql, owner);
+			if (jobs.length)
+				await queue.addBulk(
+					jobs.map(({ id }) => ({
+						name: "deliver",
+						data: {},
+						opts: { jobId: id, removeOnComplete: true, removeOnFail: true },
+					})),
+				);
+		} catch {
+			// PostgreSQL still owns every pending row. Try again after the lease.
+		} finally {
+			busy = false;
+		}
+	}, 1000);
+	app.addHook("onClose", async () => {
+		clearInterval(timer);
+		await worker.close();
+		await queue.close();
+	});
+}
+await app.listen({ host: "0.0.0.0", port: 3000 });
