@@ -58,3 +58,7 @@ WEB_PORT меняет локальный порт. POSTGRES_PASSWORD и DB_PASSW
 ## Проверки GitHub Actions
 
 CI на push и pull_request использует одноразовый Ubuntu runner, Node 24.22.3 и npm 11.19.1. Последовательно выполняются npm ci, lint, typecheck, unit-тесты, test:integration с отдельным Compose и build. Ошибка шага блокирует последующие проверки. Права ограничены чтением содержимого, ключи развёртывания не требуются.
+
+### Миграции PostgreSQL
+
+После сборки стенда выполните `docker compose --env-file .env.example run --rm migrate`. При изменении SQL сначала пересоберите api. Одноразовый контейнер применяет версионные SQL из packages/storage/migrations через Drizzle. Команда повторяема. Редактирование уже применённых миграций запрещено, добавляйте следующую запись в meta/_journal.json и новый SQL. npm run test:integration проверяет обновление с первой версии и потоковое восстановление синтетической копии в отдельную БД без записи дампа в рабочую папку.

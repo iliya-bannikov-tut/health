@@ -47,6 +47,20 @@ services:
     healthcheck:
       <<: *check
       test: ["CMD-SHELL", "redis-cli ping | grep -qx PONG"]
+  migrate:
+    image: ${COMPOSE_PROJECT_NAME}-app:dev
+    profiles: [tools]
+    tmpfs: ["/tmp:size=2m"]
+    pull_policy: never
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    networks: [data]
+    command: ["node", "packages/storage/migrate.js"]
+    depends_on:
+      postgres: {condition: service_healthy}
   api:
     <<: *app
     build:

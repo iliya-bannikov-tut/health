@@ -7,3 +7,4 @@
 !packages/
 !packages/**/*.ts
 !packages/**/package.json
+!packages/storage/migrations/**

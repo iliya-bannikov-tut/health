@@ -25,6 +25,20 @@ verify() {
   test "$(curl -s -o /dev/null -w '%{http_code}' "http://$address/sources")" = 404
 }
 stack build
+stack up -d --wait postgres
+stack run --rm -T migrate node --input-type=module <tests/upgrade.mjs
+test "$(db 'select count(*) from drizzle.__drizzle_migrations')" = 1
+db "insert into users(user_id) values ('00000000-0000-4000-8000-000000000001'), ('00000000-0000-4000-8000-000000000002');
+    insert into profiles(user_id) values ('00000000-0000-4000-8000-000000000001')"
+stack run --rm -T migrate
+stack run --rm -T migrate
+test "$(db 'select count(*) from drizzle.__drizzle_migrations')" -ge 2
+stack run --rm --no-deps -T worker node --input-type=module <tests/rls.mjs
+db 'create database restored'
+stack exec -T postgres pg_dump -U hub_admin -Fc hub |
+  stack exec -T postgres pg_restore --exit-on-error -U hub_admin -d restored
+test "$(stack exec -T postgres psql -U hub_admin -d restored -Atc 'select cursor from sync_cursors')" = synthetic
+echo "Schema upgrade, owner isolation and restore passed"
 up
 test "$(db "select rolsuper or rolbypassrls from pg_roles where rolname='hub_app'")" = f
 db 'create table restart_probe(id int primary key); insert into restart_probe values(42)'
