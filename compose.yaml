@@ -1,0 +1,81 @@
+name: personal-health-dev
+x-check: &check
+  interval: 3s
+  timeout: 4s
+  retries: 5
+  start_period: 10s
+x-app: &app
+  image: ${COMPOSE_PROJECT_NAME}-app:dev
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  healthcheck:
+    <<: *check
+    test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/ready').then(r=>process.exit(r.ok?0:1))"]
+x-storage: &storage
+  DB_PASSWORD: ${DB_PASSWORD:?missing DB_PASSWORD}
+  REDIS_PASSWORD: ${REDIS_PASSWORD:?missing REDIS_PASSWORD}
+services:
+  postgres:
+    build:
+      context: infra
+      dockerfile_inline: |
+        FROM postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+        COPY --chmod=644 init.sh /docker-entrypoint-initdb.d/init.sh
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: hub
+      POSTGRES_USER: hub_admin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?missing POSTGRES_PASSWORD}
+      DB_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - db:/var/lib/postgresql/data
+    networks: [data]
+    healthcheck:
+      <<: *check
+      test: ["CMD-SHELL", "PGPASSWORD=$$DB_PASSWORD psql -h 127.0.0.1 -U hub_app -d hub -c 'select 1' >/dev/null"]
+  redis:
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    restart: unless-stopped
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    command: ['sh', '-ec', 'exec redis-server --appendonly yes --appendfsync always --requirepass "$$REDISCLI_AUTH"']
+    user: redis
+    volumes: [cache:/data]
+    networks: [data]
+    healthcheck:
+      <<: *check
+      test: ["CMD-SHELL", "redis-cli ping | grep -qx PONG"]
+  api:
+    <<: *app
+    build:
+      context: .
+      dockerfile: infra/Dockerfile
+    command: ["node", "apps/api/main.js"]
+    environment: *storage
+    networks: [front, data]
+    depends_on: &stores
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+  worker:
+    <<: *app
+    pull_policy: never
+    command: ["node", "apps/worker/main.js"]
+    environment: *storage
+    networks: [data]
+    depends_on: *stores
+  web:
+    <<: *app
+    pull_policy: never
+    command: ["node", "apps/web/main.js"]
+    ports: ["127.0.0.1:${WEB_PORT:-3401}:3000"]
+    networks: [front]
+    depends_on:
+      api: {condition: service_healthy}
+networks:
+  front: {}
+  data: {internal: true}
+volumes:
+  db: {}
+  cache: {}

@@ -1,0 +1,8 @@
+{
+	"name": "@hub/analytics",
+	"private": true,
+	"type": "module",
+	"dependencies": {
+		"@hub/contracts": "*"
+	}
+}

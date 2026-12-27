@@ -1,0 +1,9 @@
+**
+!package*.json
+!tsconfig.json
+!apps/
+!apps/**/*.ts
+!apps/**/package.json
+!packages/
+!packages/**/*.ts
+!packages/**/package.json

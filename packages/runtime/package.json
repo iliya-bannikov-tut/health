@@ -1,0 +1,11 @@
+{
+	"name": "@hub/runtime",
+	"private": true,
+	"type": "module",
+	"dependencies": {
+		"@hub/contracts": "*",
+		"fastify": "5.12.10",
+		"ioredis": "6.2.0",
+		"postgres": "4.4.0"
+	}
+}

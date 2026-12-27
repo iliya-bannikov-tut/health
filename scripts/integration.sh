@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+project="hub-test-$(node -p 'crypto.randomUUID()')"
+export WEB_PORT=0
+# Keep developer overrides and credentials out of this disposable project.
+unset DB_PASSWORD POSTGRES_PASSWORD REDIS_PASSWORD
+stack() { docker compose --env-file .env.example -p "$project" "$@"; }
+cleanup() {
+  stack down -v --remove-orphans --rmi local
+}
+trap cleanup EXIT
+up() { stack up -d --wait --wait-timeout 70; }
+db() { stack exec -T postgres psql -v ON_ERROR_STOP=1 -U hub_admin -d hub -Atc "$1"; }
+cache() { stack exec -T redis redis-cli "$@"; }
+verify() {
+  test "$(db 'select id from restart_probe')" = 42
+  test "$(cache get hub:test)" = synthetic
+  test "$(cache get hub:worker:heartbeat)" = alive
+  local address
+  address=$(stack port web 3000)
+  [[ $address == 127.0.0.1:* ]]
+  curl -fsS "http://$address/ready" | grep -q '"ok"'
+  curl -fsS "http://$address/" | grep -q 'Personal Health Hub'
+  test "$(curl -s -o /dev/null -w '%{http_code}' "http://$address/sources")" = 404
+}
+stack build
+up
+test "$(db "select rolsuper or rolbypassrls from pg_roles where rolname='hub_app'")" = f
+db 'create table restart_probe(id int primary key); insert into restart_probe values(42)'
+cache set hub:test synthetic
+verify
+stack restart
+up
+verify
+for service in postgres redis; do
+  echo "Testing abrupt stop of $service"
+  stack stop -t 0 "$service"
+  for app in api web worker; do
+    stack exec -T "$app" node -e '
+      (async()=>{
+        for(const [path,code] of [["health",200],["ready",503]]){
+          const r=await fetch("http://127.0.0.1:3000/"+path,{signal:AbortSignal.timeout(5000)});
+          if(r.status!==code) throw Error(path+" returned "+r.status)
+        }
+      })()'
+  done
+  stack start "$service"
+  up
+  verify
+done
+stack down
+up
+verify
+echo "Persistence and recovery passed"

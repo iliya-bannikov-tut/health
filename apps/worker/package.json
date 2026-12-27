@@ -1,0 +1,8 @@
+{
+	"name": "@hub/worker",
+	"private": true,
+	"type": "module",
+	"dependencies": {
+		"@hub/runtime": "*"
+	}
+}

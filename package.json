@@ -14,18 +14,16 @@
     "probe": "node packages/connectors/src/probe.ts",
     "gmail": "node packages/connectors/src/gmail.ts",
     "phone": "node packages/connectors/src/phone.ts",
-    "demo": "node apps/api/demo.ts"
-  },
-  "dependencies": {
-    "@fastify/cookie": "11.1.6",
-    "cheerio": "1.2.0",
-    "fastify": "5.12.10",
-    "google-auth-library": "11.4.1",
-    "zod": "4.6.7"
+    "demo": "node apps/api/demo.ts",
+    "test:integration": "bash scripts/integration.sh"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",
     "@types/node": "24.19.5",
     "typescript": "5.9.3"
-  }
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ]
 }
