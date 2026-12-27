@@ -53,3 +53,5 @@
 ## Стенд 1.1
 
 npm workspaces разделяют web, API, worker, contracts (включая схему Shortcuts), connectors, runtime и резерв для analytics. TypeScript собирается из корня. В Compose используется один образ приложения с тремя точками входа, непривилегированным пользователем и файловой системой только для чтения. Web публикует только loopback и видит API через front. API и worker используют отдельную роль hub_app без BYPASSRLS и superuser. Только они подключены к внутренней сети data вместе с PostgreSQL 16 и Redis 7. Данные живут в именованных томах проекта, Redis пишет AOF с fsync always. Worker обновляет ключ hub:worker:heartbeat с TTL 6 с. Обработка заданий запланирована в 1.6. Внешнего доступа к OAuth в этом контуре нет.
+
+CI использует GitHub-hosted runner и тот же изолированный Compose, что и разработчик. Версии actions закреплены SHA. Учётные данные checkout не сохраняются. Нет подключения к VPS, общего сокета Docker хоста проекта и этапа публикации образов.
