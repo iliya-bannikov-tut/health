@@ -5,6 +5,7 @@
 	"dependencies": {
 		"@fastify/cookie": "11.1.6",
 		"@hub/connectors": "*",
+		"@hub/contracts": "*",
 		"@hub/runtime": "*",
 		"@hub/storage": "*",
 		"@hub/web": "*",

@@ -106,9 +106,17 @@ try {
 			cookie.path === "/",
 	);
 	assert.equal((await login()).statusCode, 401);
-	assert.notEqual((await (await attempt(1))()).statusCode, 204);
+	assert.equal((await (await attempt(1))()).statusCode, 401);
 	const session = { "__Host-hub": cookie.value };
 	assert.ok(await sessions.isOwnerSession(cookie.value));
+	const catalog = await app.inject({
+		url: "/v1/metrics/catalog?limit=1",
+		headers: { host },
+		cookies: session,
+	});
+	assert.equal(catalog.statusCode, 200);
+	assert.equal(catalog.json().items.length, 1);
+	assert.equal(catalog.json().traceId, catalog.headers["x-trace-id"]);
 	const device = randomUUID();
 	const rotate = () => post("device", session, { device, action: "rotate" });
 	const issued = await rotate();

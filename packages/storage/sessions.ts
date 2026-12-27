@@ -12,18 +12,18 @@ export function ownerSessions(sql: Sql, owner: string) {
 	return {
 		async create(credential: string, counter: number, previous?: string) {
 			const token = opaque();
-			await run(async (tx) => {
+			return run(async (tx) => {
 				const accepted =
 					await tx`insert into passkey_counters(user_id,credential_id,counter)
  values(${owner},${credential},${counter})
  on conflict (user_id,credential_id) do update set counter=excluded.counter
  where passkey_counters.counter<excluded.counter or (passkey_counters.counter=0 and excluded.counter=0)
  returning user_id`;
-				if (!accepted.length) throw new Error("Invalid sign counter");
+				if (!accepted.length) return null;
 				await tx`delete from owner_sessions where expires_at<=now() or digest=${digest(previous ?? "")}`;
 				await tx`insert into owner_sessions(user_id,digest,expires_at) values(${owner},${digest(token)},now()+${sessionLifetime}*interval '1 second')`;
+				return token;
 			});
-			return token;
 		},
 		async isOwnerSession(token: string) {
 			return run(

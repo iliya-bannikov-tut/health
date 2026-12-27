@@ -11,6 +11,7 @@ import {
 	type ownerSessions,
 	sessionLifetime,
 } from "../../packages/storage/sessions.ts";
+import { v1 } from "./v1.ts";
 
 const encoded = z.base64url().min(1).max(2048);
 export const configSchema = z.strictObject({
@@ -52,12 +53,12 @@ export function installOwner(
 	const key = (id: string) => `hub:passkey:${config.owner}:${id}`;
 	app.register(async (routes) => {
 		await routes.register(cookie);
-		routes.setErrorHandler((_, __, reply) => reply.code(400).send());
+		v1(routes, base.origin, sessions.isOwnerSession);
 		routes.addHook("onRequest", async (req, reply) => {
 			reply.header("cache-control", "no-store");
 			if (
 				req.headers.host !== base.host ||
-				req.headers.origin !== base.origin ||
+				(req.method === "POST" && req.headers.origin !== base.origin) ||
 				req.headers.authorization
 			)
 				return reply.code(403).send();
@@ -119,6 +120,7 @@ export function installOwner(
 				result.authenticationInfo.newCounter,
 				req.cookies[session],
 			);
+			if (!token) return reply.code(401).send();
 			return reply
 				.setCookie(session, token, { ...flags, maxAge: sessionLifetime })
 				.code(204)

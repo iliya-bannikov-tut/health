@@ -1,8 +1,8 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Health Hub Sources",
-    "version": "0.1.0"
+    "title": "Personal Health Hub API",
+    "version": "1.0.0"
   },
   "components": {
     "securitySchemes": {
@@ -10,6 +10,233 @@
         "type": "apiKey",
         "in": "cookie",
         "name": "__Host-hub"
+      }
+    },
+    "schemas": {
+      "ApiError": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "number",
+            "const": 1
+          },
+          "traceId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "bad_request",
+                  "unauthorized",
+                  "forbidden",
+                  "not_found",
+                  "conflict",
+                  "too_large",
+                  "invalid_input",
+                  "rate_limited",
+                  "unavailable"
+                ]
+              }
+            },
+            "required": [
+              "code"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "version",
+          "traceId",
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "CatalogPage": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "number",
+            "const": 1
+          },
+          "traceId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "items": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "metric": {
+                  "type": "string",
+                  "enum": [
+                    "ActiveEnergyBurned",
+                    "AppleExerciseTime",
+                    "AppleSleepingWristTemperature",
+                    "AppleStandTime",
+                    "BasalEnergyBurned",
+                    "BloodGlucose",
+                    "BloodPressureDiastolic",
+                    "BloodPressureSystolic",
+                    "BodyFatPercentage",
+                    "BodyMass",
+                    "BodyMassIndex",
+                    "BodyTemperature",
+                    "DietaryCaffeine",
+                    "DietaryCarbohydrates",
+                    "DietaryEnergyConsumed",
+                    "DietaryFatTotal",
+                    "DietaryFiber",
+                    "DietaryProtein",
+                    "DietarySodium",
+                    "DietarySugar",
+                    "DietaryWater",
+                    "DistanceCycling",
+                    "DistanceSwimming",
+                    "DistanceWalkingRunning",
+                    "EnvironmentalAudioExposure",
+                    "FlightsClimbed",
+                    "HeadphoneAudioExposure",
+                    "HeartRate",
+                    "HeartRateRecoveryOneMinute",
+                    "HeartRateVariabilitySDNN",
+                    "Height",
+                    "LeanBodyMass",
+                    "OxygenSaturation",
+                    "RespiratoryRate",
+                    "RestingHeartRate",
+                    "SleepAnalysis",
+                    "StepCount",
+                    "SwimmingStrokeCount",
+                    "TimeInDaylight",
+                    "VO2Max",
+                    "WaistCircumference",
+                    "WalkingAsymmetryPercentage",
+                    "WalkingDoubleSupportPercentage",
+                    "WalkingHeartRateAverage",
+                    "WalkingSpeed",
+                    "WalkingStepLength"
+                  ]
+                },
+                "unit": {
+                  "type": "string"
+                },
+                "aggregate": {
+                  "type": "string",
+                  "enum": [
+                    "sum",
+                    "mean",
+                    "latest",
+                    "median",
+                    "interval"
+                  ]
+                }
+              },
+              "required": [
+                "metric",
+                "unit",
+                "aggregate"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "version",
+          "traceId",
+          "items",
+          "nextCursor"
+        ],
+        "additionalProperties": false
+      },
+      "SeriesQuery": {
+        "type": "object",
+        "properties": {
+          "metric": {
+            "type": "string",
+            "enum": [
+              "ActiveEnergyBurned",
+              "AppleExerciseTime",
+              "AppleSleepingWristTemperature",
+              "AppleStandTime",
+              "BasalEnergyBurned",
+              "BloodGlucose",
+              "BloodPressureDiastolic",
+              "BloodPressureSystolic",
+              "BodyFatPercentage",
+              "BodyMass",
+              "BodyMassIndex",
+              "BodyTemperature",
+              "DietaryCaffeine",
+              "DietaryCarbohydrates",
+              "DietaryEnergyConsumed",
+              "DietaryFatTotal",
+              "DietaryFiber",
+              "DietaryProtein",
+              "DietarySodium",
+              "DietarySugar",
+              "DietaryWater",
+              "DistanceCycling",
+              "DistanceSwimming",
+              "DistanceWalkingRunning",
+              "EnvironmentalAudioExposure",
+              "FlightsClimbed",
+              "HeadphoneAudioExposure",
+              "HeartRate",
+              "HeartRateRecoveryOneMinute",
+              "HeartRateVariabilitySDNN",
+              "Height",
+              "LeanBodyMass",
+              "OxygenSaturation",
+              "RespiratoryRate",
+              "RestingHeartRate",
+              "SleepAnalysis",
+              "StepCount",
+              "SwimmingStrokeCount",
+              "TimeInDaylight",
+              "VO2Max",
+              "WaistCircumference",
+              "WalkingAsymmetryPercentage",
+              "WalkingDoubleSupportPercentage",
+              "WalkingHeartRateAverage",
+              "WalkingSpeed",
+              "WalkingStepLength"
+            ]
+          },
+          "unit": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          }
+        },
+        "required": [
+          "metric",
+          "unit",
+          "from",
+          "to"
+        ],
+        "additionalProperties": false
       }
     }
   },
@@ -267,13 +494,58 @@
         ],
         "responses": {
           "400": {
-            "description": "Запрос отклонён"
+            "description": "Запрос отклонён",
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Недопустимый Host, Origin или Authorization"
+            "description": "Недопустимый Host, Origin или Authorization",
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "429": {
-            "description": "Превышен лимит запросов"
+            "description": "Превышен лимит запросов",
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "200": {
             "description": "Успешно",
@@ -308,6 +580,32 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Временно недоступно",
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
             }
           }
         },
@@ -338,13 +636,58 @@
         ],
         "responses": {
           "400": {
-            "description": "Запрос отклонён"
+            "description": "Запрос отклонён",
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Недопустимый Host, Origin или Authorization"
+            "description": "Недопустимый Host, Origin или Authorization",
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Подтверждение не принято или сессия недействительна"
+            "description": "Подтверждение не принято или сессия недействительна",
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "204": {
             "description": "Сессия изменена",
@@ -352,6 +695,48 @@
               "Set-Cookie": {
                 "schema": {
                   "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Временно недоступно",
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Слишком большое тело",
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -457,10 +842,40 @@
         ],
         "responses": {
           "400": {
-            "description": "Запрос отклонён"
+            "description": "Запрос отклонён",
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Недопустимый Host, Origin или Authorization"
+            "description": "Недопустимый Host, Origin или Authorization",
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "204": {
             "description": "Сессия изменена",
@@ -468,6 +883,30 @@
               "Set-Cookie": {
                 "schema": {
                   "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Временно недоступно",
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -491,13 +930,58 @@
         ],
         "responses": {
           "400": {
-            "description": "Запрос отклонён"
+            "description": "Запрос отклонён",
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Недопустимый Host, Origin или Authorization"
+            "description": "Недопустимый Host, Origin или Authorization",
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Подтверждение не принято или сессия недействительна"
+            "description": "Подтверждение не принято или сессия недействительна",
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "200": {
             "description": "Успешно",
@@ -527,6 +1011,50 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Временно недоступно",
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Слишком большое тело",
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
             }
           }
         },
@@ -553,6 +1081,123 @@
                   "action"
                 ],
                 "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/metrics/catalog": {
+      "get": {
+        "summary": "Каталог схем Shortcuts",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Страница метрик",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogPage"
+                }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Нет действующей сессии",
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Недопустимый источник",
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Недопустимый запрос",
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Временно недоступно",
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
               }
             }
           }
