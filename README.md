@@ -78,3 +78,5 @@ CI на push и pull_request использует одноразовый Ubuntu 
 Запись через [POST /v1/health/batches](docs/WEB-API.md) проверяется на внутреннем API с тестовым токеном устройства в tests/batches.mjs. Публикация для iPhone ещё не настроена.
 
 Импорт Apple Health проверяется синтетическим ZIP внутри test:integration. Отдельно `node --max-old-space-size=96 tests/apple-memory.mjs` проверяет память парсера на 200 МиБ XML. Использовать реальные экспорты в облаке запрещено.
+
+Серверные маршруты Gmail включаются только при доверенной конфигурации GMAIL_CONFIG_FILE с полями origin, clientId, clientSecret и key (отдельный 32-байтный ключ base64url). В dev и CI файл не подключается. Реальные секреты сюда не передавать. Демонстрация остаётся изолированной. Проверка с имитацией провайдера входит в test:integration.

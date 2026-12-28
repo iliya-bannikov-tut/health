@@ -1,10 +1,28 @@
 import { Queue, Worker } from "bullmq";
+import { gmailConfig } from "../../packages/connectors/src/web-oauth.ts";
 import { storageService } from "../../packages/runtime/storage.ts";
+import { gmailStore } from "../../packages/storage/gmail.ts";
 import { consume, due } from "../../packages/storage/outbox.ts";
 
 const { app, sql } = storageService(true);
 const owner = process.env.WORKER_OWNER_ID;
 if (owner) {
+	const gmail = gmailConfig();
+	if (gmail) {
+		const store = gmailStore(sql, owner);
+		const poll = setInterval(
+			() =>
+				store
+					.poll((encrypted) =>
+						gmail.provider.checkMailbox(encrypted, gmail.key),
+					)
+					.catch(() => {}),
+			15000,
+		);
+		app.addHook("onClose", async () => {
+			clearInterval(poll);
+		});
+	}
 	const options = {
 		connection: { host: "redis", password: process.env.REDIS_PASSWORD },
 		prefix: "hub",

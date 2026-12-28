@@ -3,6 +3,7 @@
 	"private": true,
 	"type": "module",
 	"dependencies": {
+		"@hub/connectors": "*",
 		"@hub/runtime": "*",
 		"@hub/storage": "*",
 		"bullmq": "6.9.3",

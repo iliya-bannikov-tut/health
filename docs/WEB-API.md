@@ -43,3 +43,7 @@ POST /v1/health/batches принимает application/json без cookie и Ori
 ## ZIP Apple Health
 
 Владелец отправляет POST /v1/imports/apple-health с application/zip, сессионной cookie и точным Origin. Тело — двоичный ZIP до 128 МиБ. Ответ 202 содержит version, traceId, id и replay. GET /v1/imports/00000000-0000-4000-8000-000000000003 с сессией возвращает состояние pending, done или dead, число попыток attempts и итоговые счётчики accepted и skipped. Например, done с accepted=5 и skipped=1 означает пять принятых и один пропущенный элемент. Повтор идентичного архива возвращает исходный ID, включая окончательный отказ. После исправления архива отправьте изменённый ZIP.
+
+## Возврат из Google в серверном контуре
+
+POST /v1/auth/gmail/start создаёт отдельную короткую cookie без прав на API. GET /v1/auth/gmail/callback с state и этой cookie может завершить начатую операцию, даже если браузер не отправил основную Strict cookie. В этом случае возвращается HTML со ссылкой «Вернуться к источникам». Вход на /sources всё равно требует сессии. Без действующей привязки код не обменивается.

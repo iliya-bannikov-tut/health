@@ -15,6 +15,11 @@
         "type": "http",
         "scheme": "bearer",
         "description": "Только запись пакетов одного устройства"
+      },
+      "gmailFlow": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-gmail-flow"
       }
     },
     "schemas": {
@@ -560,6 +565,12 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Недопустимый источник или Host"
+          },
+          "503": {
+            "description": "Сервис временно недоступен"
           }
         }
       }
@@ -586,7 +597,7 @@
             "description": "Нет сессии владельца"
           },
           "403": {
-            "description": "Недопустимый Origin"
+            "description": "Недопустимый источник или Host"
           },
           "303": {
             "description": "Перенаправление",
@@ -597,6 +608,9 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Сервис временно недоступен"
           }
         }
       }
@@ -646,8 +660,32 @@
                 }
               }
             }
+          },
+          "200": {
+            "description": "Страница возврата при отсутствии Strict cookie",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Недопустимый источник или Host"
+          },
+          "503": {
+            "description": "Сервис временно недоступен"
           }
-        }
+        },
+        "security": [
+          {
+            "gmailFlow": []
+          },
+          {
+            "owner": []
+          }
+        ]
       }
     },
     "/v1/auth/gmail/disconnect": {
@@ -672,7 +710,7 @@
             "description": "Нет сессии владельца"
           },
           "403": {
-            "description": "Недопустимый Origin"
+            "description": "Недопустимый источник или Host"
           },
           "303": {
             "description": "Перенаправление",
@@ -683,6 +721,9 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Сервис временно недоступен"
           }
         }
       }

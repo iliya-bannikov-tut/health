@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
 import { CodeChallengeMethod, OAuth2Client } from "google-auth-library";
-import { scope, unseal } from "./oauth.ts";
+import { z } from "zod";
+import { scope, seal, unseal } from "./oauth.ts";
 
 export const callbackPath = "/v1/auth/gmail/callback";
 export interface GmailProvider {
@@ -50,11 +52,39 @@ export function webGoogle(
 		// The Google SDK obtains an access token on demand and refreshes it on expiry.
 		async checkMailbox(encrypted: Buffer, key: Buffer) {
 			const api = client();
+			let replacement: Buffer | undefined;
+			api.on("tokens", (tokens) => {
+				if (tokens.refresh_token) replacement = seal(tokens.refresh_token, key);
+			});
 			api.setCredentials({ refresh_token: unseal(encrypted, key) });
 			await api.request({
 				url: "https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=1&fields=resultSizeEstimate",
 				timeout: 15000,
 			});
+			return replacement;
 		},
 	};
+}
+
+// Disabled in the development stack. Never log the file or validation details.
+export function gmailConfig(expectedOrigin?: string) {
+	const path = process.env.GMAIL_CONFIG_FILE;
+	if (!path) return;
+	try {
+		const { origin, clientId, clientSecret, key } = z
+			.strictObject({
+				origin: z.url(),
+				clientId: z.string().min(1),
+				clientSecret: z.string().min(1),
+				key: z.base64url().length(43),
+			})
+			.parse(JSON.parse(readFileSync(path, "utf8")));
+		if (expectedOrigin && origin !== expectedOrigin) throw Error();
+		return {
+			key: Buffer.from(key, "base64url"),
+			provider: webGoogle(origin, clientId, clientSecret),
+		};
+	} catch {
+		throw new Error("Invalid Gmail Web configuration");
+	}
 }
