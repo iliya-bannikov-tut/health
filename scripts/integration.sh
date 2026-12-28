@@ -33,7 +33,7 @@ db "insert into users(user_id) values ('00000000-0000-4000-8000-000000000001'), 
     insert into profiles(user_id) values ('00000000-0000-4000-8000-000000000001')"
 stack run --rm -T migrate
 stack run --rm -T migrate
-test "$(db 'select count(*) from drizzle.__drizzle_migrations')" -ge 11
+test "$(db 'select count(*) from drizzle.__drizzle_migrations')" -ge 12
 stack run --rm --no-deps -T worker node --input-type=module <tests/rls.mjs
 stack run --rm --no-deps -T worker node --input-type=module <tests/health.mjs
 stack run --rm --no-deps -T worker node --input-type=module <tests/daily.mjs
@@ -94,3 +94,4 @@ node --max-old-space-size=96 tests/apple-memory.mjs
 stack exec -T api node --input-type=module <tests/gmail-web.mjs
 stack exec -T worker node --input-type=module <tests/orders.mjs
 stack exec -T worker node --input-type=module <tests/mail-scan.mjs
+stack exec -T api node --input-type=module <tests/sources.mjs

@@ -28,7 +28,7 @@ if (process.env.OWNER_PASSKEY) {
 			),
 		);
 	const sessions = ownerSessions(sql, config.owner);
-	installOwner(app, config, redis, sessions, sql);
+	installOwner(app, config, redis, sessions, sql, Boolean(gmail));
 	app.register(async (routes) => {
 		apiHeaders(routes, config.origin);
 		batches(routes, sql, redis, sessions);

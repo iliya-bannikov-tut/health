@@ -13,6 +13,8 @@ import {
 	sessionLifetime,
 } from "../../packages/storage/sessions.ts";
 import { imports } from "./imports.ts";
+import { portal } from "./portal.ts";
+import { sourceRoutes } from "./sources.ts";
 import { v1 } from "./v1.ts";
 
 const encoded = z.base64url().min(1).max(2048);
@@ -51,21 +53,27 @@ export function installOwner(
 	redis: Redis,
 	sessions: ReturnType<typeof ownerSessions>,
 	sql: Sql,
+	gmail = false,
 ) {
 	const base = new URL(config.origin);
 	const key = (id: string) => `hub:passkey:${config.owner}:${id}`;
 	app.register(async (routes) => {
 		await routes.register(cookie);
 		v1(routes, base.origin, sessions.isOwnerSession);
+		portal(routes, sql, config.owner, sessions, gmail);
 		routes.addHook("onRequest", async (req, reply) => {
 			reply.header("cache-control", "no-store");
 			if (
 				req.headers.host !== base.host ||
-				(req.method === "POST" && req.headers.origin !== base.origin) ||
+				(!["GET", "HEAD"].includes(req.method) &&
+					req.headers.origin !== base.origin) ||
 				req.headers.authorization
 			)
 				return reply.code(403).send();
 		});
+		routes.register(async (sub) =>
+			sourceRoutes(sub, sql, config.owner, sessions),
+		);
 		routes.register(async (sub) => imports(sub, sql, config.owner, sessions));
 		routes.post("/v1/auth/options", async (_, reply) => {
 			const rate = key(`rate:${Math.floor(Date.now() / 60000)}`);

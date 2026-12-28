@@ -36,7 +36,15 @@ export function batches(
 			const data = batch.safeParse(req.body);
 			if (!key.success || !data.success) return reply.code(422).send();
 			try {
-				const result = await ingest(sql, userId, device, key.data, data.data);
+				const result = await ingest(
+					sql,
+					userId,
+					device,
+					key.data,
+					data.data,
+					req.headers.authorization?.slice(7) ?? "",
+				);
+				if (!result) return reply.code(401).send();
 				return ack.parse({
 					version: 1,
 					traceId: reply.getHeader("x-trace-id"),

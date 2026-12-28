@@ -36,11 +36,19 @@ export async function ingest(
 	device: string,
 	key: string,
 	input: Input,
+	token: string,
 ) {
 	const digest = hash(input);
 	return withOwner(sql, owner, async (tx) => {
 		// Serialize cursor advancement and tombstones for this device.
 		await tx`select pg_advisory_xact_lock(hashtextextended(${owner + device},0))`;
+		const credential = createHash("sha256").update(token).digest();
+		if (
+			!(
+				await tx`select 1 from device_tokens where device=${device} and digest=${credential} and expires_at>clock_timestamp() for share`
+			).length
+		)
+			return null;
 		const [prior] =
 			await tx`select id,digest,inserted,deleted from health_batches where device=${device} and idempotency_key=${key}`;
 		if (prior) {
@@ -55,7 +63,7 @@ export async function ingest(
 
 		const [source] =
 			await tx`insert into connectors(user_id,type,provider,status,last_success) values(${owner},'health','shortcuts','connected',now())
- on conflict(user_id,type,provider) do update set last_success=now() returning id`;
+ on conflict(user_id,type,provider) do update set last_success=now(),status='connected',last_error=null returning id`;
 		if (!source) throw new Error("Missing connector");
 		if (input.cursor !== undefined) {
 			const [priorCursor] =

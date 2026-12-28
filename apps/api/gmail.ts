@@ -11,7 +11,6 @@ import {
 } from "../../packages/connectors/src/web-oauth.ts";
 import { gmailStore } from "../../packages/storage/gmail.ts";
 import { opaque, ownerSessions } from "../../packages/storage/sessions.ts";
-import { icon, manifest, page } from "../web/sources.ts";
 
 const hash = (s: string) => createHash("sha256").update(s).digest();
 const flowCookie = "__Host-gmail-flow";
@@ -26,7 +25,6 @@ const stateSchema = z.strictObject({
 	flow: z.uuid(),
 	verifier: z.base64url(),
 });
-const result = z.enum(["denied", "error", "expired"]);
 const callback = z.object({
 	state: z.base64url().length(43),
 	code: z.string().min(1).max(2048).optional(),
@@ -72,22 +70,11 @@ export async function gmailRoutes(
 	app.setErrorHandler((_, __, reply) =>
 		reply.code(503).send("Сервис временно недоступен"),
 	);
-	app.get("/manifest.webmanifest", (_, r) =>
-		r.type("application/manifest+json").send(manifest),
-	);
-	app.get("/icon.svg", (_, r) => r.type("image/svg+xml").send(icon));
 	app.register(async (routes) => {
 		routes.addHook("onRequest", async (req, reply) => {
 			const session = req.cookies["__Host-hub"];
 			if (!session || !(await sessions.isOwnerSession(session)))
 				return reply.code(401).send("Войдите как владелец");
-		});
-		routes.get("/sources", async (req, reply) => {
-			const q = z.object({ result: result.optional() }).safeParse(req.query);
-			return reply
-				.header("referrer-policy", "same-origin")
-				.type("text/html; charset=utf-8")
-				.send(page(false, await store.connected(), q.data?.result));
 		});
 		routes.post("/v1/auth/gmail/start", async (req, reply) => {
 			const flow = randomUUID(),

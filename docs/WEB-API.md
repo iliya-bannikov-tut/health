@@ -1,13 +1,13 @@
-# Контракт прототипа источников
+# Контракт источников
 
 [OpenAPI](openapi.json) описывает текущую часть Fastify. Пример браузерного сценария после входа владельца на условном https://hub.example.org.
 
 1. GET /sources с действующей cookie __Host-hub возвращает HTML с no-store. Manifest и иконка не содержат данных владельца.
-2. Форма без параметров отправляет POST /v1/auth/gmail/start с Origin текущего сайта. Ответ 303 ведёт к Google с PKCE и state. Неверный Host даёт 400, отсутствующий или чужой Origin — 403, недействительная сессия — 401.
+2. Форма без параметров отправляет POST /v1/auth/gmail/start с Origin текущего сайта. Ответ 303 ведёт к Google с PKCE и state. В серверном API неверный Host даёт 403, отсутствующий или чужой Origin — 403, недействительная сессия — 401.
 3. GET /v1/auth/gmail/callback?code=EXAMPLE&state=EXAMPLE принимает одноразовые параметры только исходной сессии. Успех перенаправляет на /sources. Отказ ведёт на /sources?result=denied, просроченный или повторный запрос на /sources?result=expired, ошибка обмена на /sources?result=error. Никакая часть ответа провайдера не выводится в HTML.
 4. POST /v1/auth/gmail/disconnect с тем же Origin удаляет локальное подключение и перенаправляет на /sources. Запросы на отзыв прав у Google не отправляются.
 
-В демо используются отдельная cookie demo и имитация Google. Контракт production расширить при подключении 1.4–1.5 и 1.10.
+В демо используются отдельная cookie demo и имитация Google. Маршруты внутреннего API описаны ниже.
 
 ## Служебные маршруты Compose
 
@@ -22,7 +22,7 @@ GET /health проверяет процесс и возвращает 200 с `{"
 3. POST /v1/auth/device с cookie и телом `{"device":"00000000-0000-4000-8000-000000000003","action":"rotate"}` выдаёт токен один раз. Предыдущий перестаёт действовать. С action=revoke ответ {}. Разрешена только запись POST /v1/health/batches (см. раздел 1.8). Срок 90 дней.
 4. POST /v1/auth/logout без тела отзывает текущую сессию и очищает cookie. Токены устройств отзываются отдельно.
 
-Прототип Gmail использует отдельную точку запуска. Переход из Google при SameSite=Strict потребует отдельной привязки callback к сессии в 1.10.
+Прототип Gmail использует отдельную точку запуска. Сервер привязывает callback к сессии по схеме 1.10.
 
 ## Контракт v1
 
@@ -47,3 +47,11 @@ POST /v1/health/batches принимает application/json без cookie и Ori
 ## Возврат из Google в серверном контуре
 
 POST /v1/auth/gmail/start создаёт отдельную короткую cookie без прав на API. GET /v1/auth/gmail/callback с state и этой cookie может завершить начатую операцию, даже если браузер не отправил основную Strict cookie. В этом случае возвращается HTML со ссылкой «Вернуться к источникам». Вход на /sources всё равно требует сессии. Без действующей привязки код не обменивается.
+
+## Кабинет и источники 1.14
+
+GET /sources без сессии возвращает 303 на /login. Клиент использует WebAuthn с parseRequestOptionsFromJSON и toJSON. Для запросов JSON нужна cookie владельца, для изменений также обязателен точный Origin. Ответы содержат X-Trace-Id. Токены устройств здесь не принимаются.
+
+- GET /v1/sources возвращает version, traceId, checkedAt, queue и sources. Пример элемента — `{"id":"shortcuts","status":"no_data","lastSuccess":null,"lagSeconds":null,"count":0,"failure":null}`. В queue перечислены pending, dead и возраст старейшей ожидающей задачи в секундах.
+- POST /v1/sources/gmail/resync назначает ближайший опрос. POST /v1/sources/shortcuts/resync планирует локальный пересчёт. Выполнение асинхронное. DELETE /v1/sources/shortcuts отзывает все токены устройств владельца. DELETE /v1/sources/gmail отключает локальное подключение. Запросы без тела возвращают 204, неизвестный ID даёт 404, недоступная операция даёт 409.
+- GET /v1/settings и PATCH /v1/settings возвращают settings с версией и traceId. Пример тела PATCH — `{"timezone":"Asia/Bangkok","dayBoundary":"04:30"}`. Обязателен хотя бы один известный параметр. Допустимы UTC и зоны Intl.supportedValuesOf("timeZone") на сервере. Неизвестное поле или некорректное значение даёт 422.

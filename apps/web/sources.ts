@@ -13,6 +13,7 @@ export const manifest = {
 	icons: [{ src: "/icon.svg", sizes: "any", type: "image/svg+xml" }],
 };
 const errors = {
+	queued: "Задание принято.",
 	denied: "Google не предоставил доступ. Вы можете повторить подключение.",
 	expired: "Запрос истёк или уже использован. Начните подключение заново.",
 	error: "Не удалось сохранить доступ к Gmail. Повторите попытку.",
@@ -21,6 +22,7 @@ export function page(
 	demo: boolean,
 	connected: boolean,
 	error?: keyof typeof errors,
+	content?: string,
 ) {
 	return `<!doctype html>
 <html lang="ru"><head>
@@ -51,9 +53,16 @@ button:hover{background:#21685d}
 button:focus-visible{outline:3px solid #b05c00;outline-offset:4px}
 aside{background:#fff3d7;color:#68480a;border-radius:12px;padding:14px 18px;margin-top:20px}
 @media(max-width:480px){button{width:100%}}
-</style></head>
+.quiet{background:#edf3f1;color:#17463f}
+label{display:block;margin-top:18px}
+input{display:block;width:100%;min-width:0;background:transparent;border:1px solid #84928f;padding:12px;border-radius:10px;color:inherit;font:inherit}
+@media(prefers-color-scheme:dark){body{background:#111f1e;color:#edfaf5}article{background:#19302e;border-color:#31514b}p{color:#bfd1cd}button{background:#abf2d8;color:#123932}button:hover{background:#85dfc4}}
+</style>${content ? '<script defer src="/portal.js"></script>' : ""}</head>
 <body><header><div class="wrap"><div class="brand"><img width="38" height="38" src="/icon.svg" alt="">Health Hub</div><small>${demo ? "Демо" : "Личный кабинет"}</small></div></header>
-<main class="wrap"><h1>Источники данных</h1>
+<main class="wrap">${
+		content
+			? `${error ? `<aside role="status">${errors[error]}</aside>` : ""}${content}`
+			: `<h1>Источники данных</h1>
 <p>Управляйте доступом к чекам и показателям здоровья.</p>
 ${demo ? "<aside>Тестовый режим. Подключение имитируется, письма и измерения не загружаются.</aside>" : ""}
 ${error ? `<aside role="alert">${errors[error]}</aside>` : ""}
@@ -63,5 +72,6 @@ ${connected ? "<p>Импорт пока не запущен.</p>" : ""}
 <form method="post" action="/v1/auth/gmail/${connected ? "disconnect" : "start"}"><button type="submit">${connected ? "Отключить Gmail" : "Подключить Gmail"}</button></form></article>
 <article><div class="row"><h2>Apple Health</h2><span class="badge">Ожидает настройки</span></div>
 <p>Передача через «Команды» на iPhone. Подключение станет доступно после настройки защищённого приёма данных.</p></article>
-</main></body></html>`;
+`
+	}</main></body></html>`;
 }

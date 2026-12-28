@@ -5,10 +5,20 @@ import { refreshDaily } from "../../packages/storage/daily.ts";
 import { gmailStore } from "../../packages/storage/gmail.ts";
 import { scanPage } from "../../packages/storage/mail-scan.ts";
 import { consume, due } from "../../packages/storage/outbox.ts";
+import { sourceStore } from "../../packages/storage/sources.ts";
 
 const { app, sql } = storageService(true);
 const owner = process.env.WORKER_OWNER_ID;
 if (owner) {
+	const check = () =>
+		sourceStore(sql, owner)
+			.monitor()
+			.catch(() => {});
+	void check();
+	const hourly = setInterval(check, 3600000);
+	app.addHook("onClose", async () => {
+		clearInterval(hourly);
+	});
 	const gmail = gmailConfig();
 	if (gmail) {
 		const store = gmailStore(sql, owner);
