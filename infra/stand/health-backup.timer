@@ -1,0 +1,10 @@
+[Unit]
+Description=Twice daily Health Hub backup
+
+[Timer]
+OnCalendar=*-*-* 02,14:15:00 UTC
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

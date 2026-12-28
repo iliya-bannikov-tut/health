@@ -57,6 +57,9 @@ export function dashboard(data: Overview, gmail: boolean) {
 
 // Served as a same-origin script. No token or user data is interpolated.
 export function browser() {
+	window.addEventListener("pageshow", (event) => {
+		if (event.persisted) location.reload();
+	});
 	const notice = document.querySelector("#notice") as HTMLElement;
 	async function request(url: string, method = "POST", data?: unknown) {
 		const res = await fetch(url, {
@@ -113,7 +116,14 @@ export function browser() {
 			const credential = (await navigator.credentials.get({
 				publicKey,
 			})) as PublicKeyCredential;
-			await request("/v1/auth/verify", "POST", credential.toJSON());
+			const { id, rawId, type, response } = credential.toJSON();
+			await request("/v1/auth/verify", "POST", {
+				id,
+				rawId,
+				type,
+				clientExtensionResults: {},
+				response,
+			});
 			location.assign("/sources");
 		} catch {
 			failure();

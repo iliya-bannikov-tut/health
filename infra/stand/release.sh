@@ -55,7 +55,6 @@ fi
 size=$(db "select pg_database_size('hub')/1048576+1")
 [[ $size =~ ^[0-9]+$ ]]
 capacity "$((12288+2*size))"
-bash infra/stand/backup.sh
 recover() {
   trap - ERR
   if [[ $old == none ]]; then
@@ -68,6 +67,7 @@ recover() {
 }
 trap recover ERR
 stack stop api worker
+bash infra/stand/backup.sh
 if [[ $action == deploy ]]; then stack run --no-deps --rm -T migrate; fi
 ready || recover
 printf '%s\n' "$old" >"$state/previous.tmp"

@@ -1,0 +1,14 @@
+[Unit]
+Description=Encrypted Health Hub backup
+After=docker.service
+Requires=docker.service
+ConditionPathExists=/var/lib/health-releases/current
+
+[Service]
+Type=oneshot
+UMask=0077
+Environment=DOCKER_HOST=unix://%t/docker.sock
+WorkingDirectory=/opt/personal-health-hub
+ExecStart=/usr/bin/flock -w 600 /var/lib/health-releases/lock /bin/bash infra/stand/scheduled.sh
+TimeoutStartSec=45min
+NoNewPrivileges=true

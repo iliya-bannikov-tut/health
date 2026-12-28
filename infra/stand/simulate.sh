@@ -45,6 +45,7 @@ bash test.sh <<<"deploy $new $other" || rc=$?
 test "$rc" = 70
 test "$(cat state/current)" = "$old $digest"
 test "$(grep -c 'up .*api worker' events)" = 2
+test "$(grep -n 'stop api worker' events | head -1 | cut -d: -f1)" -lt "$(grep -n '^backup' events | cut -d: -f1)"
 test "$(grep -n '^backup' events | cut -d: -f1)" -lt "$(grep -n 'run .*migrate' events | cut -d: -f1)"
 rm fail
 bash test.sh <<<"deploy $new $other"

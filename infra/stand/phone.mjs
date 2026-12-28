@@ -8,6 +8,14 @@ const port = readFileSync(process.argv[2], "utf8").split("\n")[0];
 const tabs = await (await fetch("http://127.0.0.1:" + port + "/json/list")).json();
 const ws = new WebSocket(tabs.find(t => t.type === "page").webSocketDebuggerUrl);
 await once(ws, "open");
+ws.addEventListener("message", event => {
+  const data = JSON.parse(event.data);
+  if(data.method === "Network.responseReceived") {
+    const {status,url} = data.params.response;
+    if(url.startsWith("https://hub.example.org:19443/"))
+      console.log(new URL(url).pathname, status);
+  }
+});
 let id = 0;
 async function send(method, params = {}) {
   ws.send(JSON.stringify({ id: ++id, method, params }));
@@ -38,6 +46,7 @@ async function widths() {
     assert(await js("document.documentElement.scrollWidth <= innerWidth && innerWidth === " + width), "overflow " + width);
   }
 }
+await send("Network.enable");
 await send("WebAuthn.enable");
 await send("WebAuthn.addVirtualAuthenticator", { options:{
   protocol:"ctap2",transport:"internal",hasResidentKey:true,
@@ -50,6 +59,7 @@ await widths();
 assert.match(process.env.TEST_CODE,/^[0-9a-f]{64}$/);
 await js("document.querySelector('#ticket').value=" + JSON.stringify(process.env.TEST_CODE) + ";document.querySelector('#register').click()");
 await wait("document.querySelector('#result')?.textContent.includes('Ключ создан')", "enrollment");
+await delay(500);
 await js("document.querySelector('#login').click()");
 await wait("!!document.querySelector('#logout')", "signed session");
 await widths();
