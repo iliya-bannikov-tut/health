@@ -87,8 +87,7 @@ export function installOwner(
 			sourceRoutes(sub, sql, config.owner, sessions),
 		);
 		routes.register(async (sub) => imports(sub, sql, config.owner, sessions));
-		const current = () =>
-			"managed" in config ? sessions.current() : config;
+		const current = () => ("managed" in config ? sessions.current() : config);
 		routes.post("/v1/auth/enroll", { bodyLimit: 256 }, async (req, reply) => {
 			if (!("managed" in config)) return reply.code(403).send();
 			const rate = key(`issue:${Math.floor(Date.now() / 60000)}`);

@@ -12,8 +12,9 @@ export function ownerSessions(sql: Sql, owner: string) {
 	return {
 		async current() {
 			return run(async (tx) => {
-				const [row] =
-					await tx<{ credential: string; publicKey: string }[]>`select credential,public_key as "publicKey" from owner_keys where credential is not null`;
+				const [row] = await tx<
+					{ credential: string; publicKey: string }[]
+				>`select credential,public_key as "publicKey" from owner_keys where credential is not null`;
 				return row;
 			});
 		},

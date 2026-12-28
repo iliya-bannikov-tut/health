@@ -51,7 +51,10 @@ try {
 	const previous = await sessions.current();
 	const session = await sessions.create(randomUUID(), 0);
 	const device = await sessions.device(session, randomUUID(), false);
-	assert.equal((await post("enroll", {}, { code: "0".repeat(64) })).statusCode, 401);
+	assert.equal(
+		(await post("enroll", {}, { code: "0".repeat(64) })).statusCode,
+		401,
+	);
 	const start = await post("enroll", {}, { code });
 	assert.equal(start.statusCode, 200);
 	const cookies = { "__Host-challenge": start.cookies[0].value };
@@ -63,11 +66,13 @@ try {
 		Buffer.from(credential, "base64url"),
 		cose,
 	]);
-	const attestation = isoCBOR.encode(new Map([
-		["fmt", "none"],
-		["attStmt", new Map()],
-		["authData", new Uint8Array(authData)],
-	]));
+	const attestation = isoCBOR.encode(
+		new Map([
+			["fmt", "none"],
+			["attStmt", new Map()],
+			["authData", new Uint8Array(authData)],
+		]),
+	);
 	const payload = {
 		code,
 		id: credential,
@@ -75,11 +80,13 @@ try {
 		type: "public-key",
 		clientExtensionResults: {},
 		response: {
-			clientDataJSON: Buffer.from(JSON.stringify({
-				type: "webauthn.create",
-				challenge: start.json().challenge,
-				origin,
-			})).toString("base64url"),
+			clientDataJSON: Buffer.from(
+				JSON.stringify({
+					type: "webauthn.create",
+					challenge: start.json().challenge,
+					origin,
+				}),
+			).toString("base64url"),
 			attestationObject: Buffer.from(attestation).toString("base64url"),
 		},
 	};
@@ -87,10 +94,28 @@ try {
 	assert.equal((await post("confirm", cookies, payload)).statusCode, 401);
 	assert.equal((await post("enroll", {}, { code })).statusCode, 401);
 	assert.equal(await sessions.isOwnerSession(session), false);
-	assert.equal(await sessions.ingestion("POST", "/v1/health/batches", "Bearer " + device.token), null);
+	assert.equal(
+		await sessions.ingestion(
+			"POST",
+			"/v1/health/batches",
+			"Bearer " + device.token,
+		),
+		null,
+	);
 	if (previous)
-		assert.equal(await sessions.create(previous.credential, 0, undefined, previous.publicKey), null);
-	assert.equal((await post("options")).json().allowCredentials[0].id, credential);
+		assert.equal(
+			await sessions.create(
+				previous.credential,
+				0,
+				undefined,
+				previous.publicKey,
+			),
+			null,
+		);
+	assert.equal(
+		(await post("options")).json().allowCredentials[0].id,
+		credential,
+	);
 } finally {
 	await app.close();
 }
