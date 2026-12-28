@@ -33,9 +33,10 @@ db "insert into users(user_id) values ('00000000-0000-4000-8000-000000000001'), 
     insert into profiles(user_id) values ('00000000-0000-4000-8000-000000000001')"
 stack run --rm -T migrate
 stack run --rm -T migrate
-test "$(db 'select count(*) from drizzle.__drizzle_migrations')" -ge 10
+test "$(db 'select count(*) from drizzle.__drizzle_migrations')" -ge 11
 stack run --rm --no-deps -T worker node --input-type=module <tests/rls.mjs
 stack run --rm --no-deps -T worker node --input-type=module <tests/health.mjs
+stack run --rm --no-deps -T worker node --input-type=module <tests/daily.mjs
 stack up -d --wait redis
 stack run --rm --no-deps -T api node --input-type=module <tests/auth.mjs
 db 'create database restored'

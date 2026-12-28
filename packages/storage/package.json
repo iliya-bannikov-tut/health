@@ -3,6 +3,7 @@
 	"private": true,
 	"type": "module",
 	"dependencies": {
+		"@hub/analytics": "*",
 		"@hub/connectors": "*",
 		"@hub/contracts": "*",
 		"drizzle-orm": "0.45.4",

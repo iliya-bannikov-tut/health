@@ -1,6 +1,7 @@
 import { Queue, Worker } from "bullmq";
 import { gmailConfig } from "../../packages/connectors/src/web-oauth.ts";
 import { storageService } from "../../packages/runtime/storage.ts";
+import { refreshDaily } from "../../packages/storage/daily.ts";
 import { gmailStore } from "../../packages/storage/gmail.ts";
 import { scanPage } from "../../packages/storage/mail-scan.ts";
 import { consume, due } from "../../packages/storage/outbox.ts";
@@ -46,6 +47,7 @@ if (owner) {
 		if (busy) return;
 		busy = true;
 		try {
+			await refreshDaily(sql, owner).catch(() => {});
 			const jobs = await due(sql, owner);
 			if (jobs.length)
 				await queue.addBulk(

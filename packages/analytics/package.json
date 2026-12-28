@@ -3,6 +3,7 @@
 	"private": true,
 	"type": "module",
 	"dependencies": {
-		"@hub/contracts": "*"
+		"@hub/contracts": "*",
+		"luxon": "3.7.2"
 	}
 }
