@@ -27,6 +27,7 @@ verify() {
 }
 bash infra/stand/check.sh "$project"
 stack build
+if [[ ${GITHUB_ACTIONS:-} == true ]]; then bash infra/stand/smoke.sh "$project"; fi
 stack up -d --wait postgres
 stack run --rm -T migrate node --input-type=module <tests/upgrade.mjs
 test "$(db 'select count(*) from drizzle.__drizzle_migrations')" = 1

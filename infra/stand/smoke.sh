@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Synthetic Linux Actions runner only. Self-issued ephemeral CA, no trust-store edits.
+set -euo pipefail
+[[ $GITHUB_ACTIONS == true && $1 == hub-test-* ]]
+tmp=$(mktemp -d)
+project="$1-preview"
+export HUB_IMAGE="$1-app:dev" HUB_HOST=hub.example.org:19443
+export XDG_DATA_HOME="$tmp/data" XDG_CONFIG_HOME="$tmp/config"
+stack() { docker compose --env-file .env.example -p "$project" -f infra/stand/compose.yaml "$@"; }
+cleanup() {
+  if [[ -n ${chrome:-} ]]; then kill "$chrome" || true; fi
+  if [[ -n ${proxy:-} ]]; then kill "$proxy" || true; fi
+  stack down -v
+  rm -rf -- "$tmp"
+}
+trap cleanup EXIT
+export PATH="$tmp/usr/bin:$PATH"
+sudo apt-get update -qq
+(cd "$tmp"; apt-get download age caddy; for file in *.deb; do dpkg-deb -x "$file" .; done)
+stack up --wait -d postgres redis
+stack run --rm -T migrate
+code=$(stack exec -T postgres psql -XqAt -U hub_admin -d hub -v owner="$WORKER_OWNER_ID" <infra/stand/issue.sql)
+stack up --wait -d api worker
+{
+  printf '{\n admin off\n skip_install_trust\n auto_https disable_redirects\n}\n'
+  sed '1a\    bind 127.0.0.1\n    tls internal' infra/stand/Caddyfile
+} >"$tmp/Caddyfile"
+caddy validate --config "$tmp/Caddyfile"
+caddy run --config "$tmp/Caddyfile" >"$tmp/caddy.log" 2>&1 &
+proxy=$!
+ca="$tmp/data/caddy/pki/authorities/local/root.crt"
+get() {
+  curl --noproxy '*' --max-time 5 --resolve "$HUB_HOST:127.0.0.1" --cacert "$ca" -sS "https://$HUB_HOST/$1" "${@:2}"
+}
+for i in {1..30}; do
+  if get login -f 2>/dev/null | grep -q 'id="login"'; then break; fi
+  sleep 1
+done
+get login -f | grep -q 'id="login"'
+get manifest.webmanifest -f | grep -q standalone
+test "$(get ready -o /dev/null -w '%{http_code}')" = 404
+test "$(get v1/health/batches -o /dev/null -w '%{http_code}')" = 404
+pin=$(openssl s_client -connect 127.0.0.1:19443 -servername hub.example.org </dev/null 2>/dev/null |
+  openssl x509 -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64)
+google-chrome --headless --no-first-run --no-proxy-server --disable-background-networking \
+  --user-data-dir="$tmp/browser" --remote-debugging-port=0 --ignore-certificate-errors-spki-list="$pin" \
+  --host-resolver-rules="MAP hub.example.org 127.0.0.1" about:blank >"$tmp/chrome.log" 2>&1 &
+chrome=$!
+for i in {1..50}; do [[ -s "$tmp/browser/DevToolsActivePort" ]] && break; sleep .2; done
+TEST_CODE="$code" timeout 55 node infra/stand/phone.mjs "$tmp/browser/DevToolsActivePort"
+age-keygen -o "$tmp/key" 2>/dev/null
+age-keygen -y "$tmp/key" >"$tmp/public"
+stack exec -T postgres pg_dump -Fc -U hub_admin hub | age -R "$tmp/public" >"$tmp/snapshot.age"
+stack exec -T postgres createdb -U hub_admin hub_restore
+age -d -i "$tmp/key" "$tmp/snapshot.age" |
+  stack exec -T postgres pg_restore --single-transaction --exit-on-error -U hub_admin -d hub_restore
+test "$(stack exec -T postgres psql -U hub_admin -d hub_restore -Atc 'select count(*) from owner_keys where credential is not null')" = 1
+echo 'Encrypted backup restored into a distinct DB'
