@@ -42,12 +42,24 @@ test "$(get ready -o /dev/null -w '%{http_code}')" = 404
 test "$(get v1/health/batches -o /dev/null -w '%{http_code}')" = 404
 pin=$(openssl s_client -connect 127.0.0.1:19443 -servername hub.example.org </dev/null 2>/dev/null |
   openssl x509 -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64)
-google-chrome --headless --no-first-run --no-proxy-server --disable-background-networking \
-  --user-data-dir="$tmp/browser" --remote-debugging-port=0 --ignore-certificate-errors-spki-list="$pin" \
+for attempt in 1 2; do
+profile="$tmp/browser-$attempt"
+google-chrome --headless --disable-dev-shm-usage --disable-gpu --no-first-run --no-proxy-server --disable-background-networking \
+  --user-data-dir="$profile" --remote-debugging-port=0 --ignore-certificate-errors-spki-list="$pin" \
   --host-resolver-rules="MAP hub.example.org 127.0.0.1" about:blank >"$tmp/chrome.log" 2>&1 &
 chrome=$!
-for i in {1..50}; do [[ -s "$tmp/browser/DevToolsActivePort" ]] && break; sleep .2; done
-TEST_CODE="$code" timeout 55 node infra/stand/phone.mjs "$tmp/browser/DevToolsActivePort"
+for i in {1..150}; do
+  if [[ -s "$profile/DevToolsActivePort" ]]; then break 2; fi
+  kill -0 "$chrome" 2>/dev/null || break
+  sleep .2
+done
+kill "$chrome" 2>/dev/null || true
+done
+if [[ ! -s "$profile/DevToolsActivePort" ]]; then
+  grep -Ei 'fatal|ERROR|permission denied' "$tmp/chrome.log" | head -5
+  exit 1
+fi
+TEST_CODE="$code" timeout 55 node infra/stand/phone.mjs "$profile/DevToolsActivePort"
 age-keygen -o "$tmp/key" 2>/dev/null
 age-keygen -y "$tmp/key" >"$tmp/public"
 stack exec -T postgres pg_dump -Fc -U hub_admin hub | age -R "$tmp/public" >"$tmp/snapshot.age"
