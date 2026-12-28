@@ -29,6 +29,13 @@
 			"when": 1750000000003,
 			"tag": "0003_outbox",
 			"breakpoints": true
+		},
+		{
+			"idx": 4,
+			"version": "7",
+			"when": 1750000000004,
+			"tag": "0004_health",
+			"breakpoints": true
 		}
 	]
 }
