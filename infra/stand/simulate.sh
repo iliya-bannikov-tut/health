@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+trap 'echo "Simulation failed at line $LINENO" >&2' ERR
 dir=$(mktemp -d)
 trap 'rm -rf -- "$dir"' EXIT
 cd "$dir"
@@ -19,7 +20,7 @@ docker() {
   echo "$*" >>events
   case "$1" in
     info) case "$*" in *Cgroup*) echo 2:systemd;; *SecurityOptions*) echo "${mode:-name=rootless}";; *) echo "$PWD";; esac;;
-    image) if [[ $* == *"$other" ]]; then echo "$new"; else echo "${priorLabel:-$old}"; fi;;
+    image) if [[ $* == *"$other" ]]; then echo "$new"; else echo "${priorLabel:-$priorSha}"; fi;;
     compose)
       case "$*" in
         *pg_database_size*) echo 2;;
@@ -34,7 +35,7 @@ curl() {
   echo '"ok" id="login"'
 }
 export -f docker nproc df curl
-export new other old
+export new other priorSha="$old"
 for invalid in 'sh' "deploy $old $digest" "deploy $new $other; id" "rollback $old $digest"; do
   if bash test.sh <<<"$invalid"; then exit 1; fi
 done
