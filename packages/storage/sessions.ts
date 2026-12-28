@@ -10,9 +10,44 @@ export function ownerSessions(sql: Sql, owner: string) {
 	const run = <T>(work: Parameters<typeof withOwner<T>>[2]) =>
 		withOwner(sql, owner, work);
 	return {
-		async create(credential: string, counter: number, previous?: string) {
+		async current() {
+			return run(async (tx) => {
+				const [row] =
+					await tx<{ credential: string; publicKey: string }[]>`select credential,public_key as "publicKey" from owner_keys where credential is not null`;
+				return row;
+			});
+		},
+		async valid(code: string) {
+			return run(async (tx) => {
+				const rows =
+					await tx`select 1 from owner_keys where ticket=${digest(code)} and deadline>now()`;
+				return rows.length === 1;
+			});
+		},
+		async replace(code: string, id: string, publicKey: string) {
+			return run(async (tx) => {
+				const rows =
+					await tx`update owner_keys set credential=${id},public_key=${publicKey},ticket=null,deadline=null
+ where ticket=${digest(code)} and deadline>clock_timestamp() and credential is distinct from ${id} returning user_id`;
+				if (!rows.length) return false;
+				await tx`delete from owner_sessions`;
+				await tx`delete from device_tokens`;
+				return true;
+			});
+		},
+		async create(
+			credential: string,
+			counter: number,
+			previous?: string,
+			managedKey?: string,
+		) {
 			const token = opaque();
 			return run(async (tx) => {
+				if (managedKey) {
+					const rows =
+						await tx`select 1 from owner_keys where credential=${credential} and public_key=${managedKey} for update`;
+					if (!rows.length) return null;
+				}
 				const accepted =
 					await tx`insert into passkey_counters(user_id,credential_id,counter)
  values(${owner},${credential},${counter})

@@ -805,14 +805,14 @@
               }
             }
           },
+          "303": {
+            "description": "Переход на /login"
+          },
           "403": {
             "description": "Недопустимый источник или Host"
           },
           "503": {
             "description": "Сервис временно недоступен"
-          },
-          "303": {
-            "description": "Переход на /login"
           }
         }
       }
@@ -832,15 +832,6 @@
           }
         ],
         "responses": {
-          "400": {
-            "description": "Неверный Host"
-          },
-          "401": {
-            "description": "Нет сессии владельца"
-          },
-          "403": {
-            "description": "Недопустимый источник или Host"
-          },
           "303": {
             "description": "Перенаправление",
             "headers": {
@@ -850,6 +841,15 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Неверный Host"
+          },
+          "401": {
+            "description": "Нет сессии владельца"
+          },
+          "403": {
+            "description": "Недопустимый источник или Host"
           },
           "503": {
             "description": "Сервис временно недоступен"
@@ -887,11 +887,15 @@
           }
         ],
         "responses": {
-          "400": {
-            "description": "Неверный Host"
-          },
-          "401": {
-            "description": "Нет сессии владельца"
+          "200": {
+            "description": "Страница возврата при отсутствии Strict cookie",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "303": {
             "description": "Перенаправление",
@@ -903,15 +907,11 @@
               }
             }
           },
-          "200": {
-            "description": "Страница возврата при отсутствии Strict cookie",
-            "content": {
-              "text/html": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
+          "400": {
+            "description": "Неверный Host"
+          },
+          "401": {
+            "description": "Нет сессии владельца"
           },
           "403": {
             "description": "Недопустимый источник или Host"
@@ -945,15 +945,6 @@
           }
         ],
         "responses": {
-          "400": {
-            "description": "Неверный Host"
-          },
-          "401": {
-            "description": "Нет сессии владельца"
-          },
-          "403": {
-            "description": "Недопустимый источник или Host"
-          },
           "303": {
             "description": "Перенаправление",
             "headers": {
@@ -963,6 +954,15 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Неверный Host"
+          },
+          "401": {
+            "description": "Нет сессии владельца"
+          },
+          "403": {
+            "description": "Недопустимый источник или Host"
           },
           "503": {
             "description": "Сервис временно недоступен"
@@ -1070,6 +1070,49 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "Успешно",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "challenge",
+                    "rpId",
+                    "allowCredentials",
+                    "userVerification"
+                  ],
+                  "properties": {
+                    "challenge": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_-]+$",
+                      "maxLength": 2048
+                    },
+                    "rpId": {
+                      "type": "string"
+                    },
+                    "allowCredentials": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "userVerification": {
+                      "const": "required"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
           "400": {
             "description": "Запрос отклонён",
             "headers": {
@@ -1124,49 +1167,6 @@
               }
             }
           },
-          "200": {
-            "description": "Успешно",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "challenge",
-                    "rpId",
-                    "allowCredentials",
-                    "userVerification"
-                  ],
-                  "properties": {
-                    "challenge": {
-                      "type": "string",
-                      "pattern": "^[A-Za-z0-9_-]+$",
-                      "maxLength": 2048
-                    },
-                    "rpId": {
-                      "type": "string"
-                    },
-                    "allowCredentials": {
-                      "type": "array",
-                      "items": {
-                        "type": "object"
-                      }
-                    },
-                    "userVerification": {
-                      "const": "required"
-                    }
-                  }
-                }
-              }
-            },
-            "headers": {
-              "X-Trace-Id": {
-                "schema": {
-                  "type": "string",
-                  "format": "uuid"
-                }
-              }
-            }
-          },
           "503": {
             "description": "Временно недоступно",
             "headers": {
@@ -1212,26 +1212,24 @@
           }
         ],
         "responses": {
-          "400": {
-            "description": "Запрос отклонён",
+          "204": {
+            "description": "Сессия изменена",
             "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-Trace-Id": {
                 "schema": {
                   "type": "string",
                   "format": "uuid"
                 }
               }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
             }
           },
-          "403": {
-            "description": "Недопустимый Host, Origin или Authorization",
+          "400": {
+            "description": "Запрос отклонён",
             "headers": {
               "X-Trace-Id": {
                 "schema": {
@@ -1266,24 +1264,8 @@
               }
             }
           },
-          "204": {
-            "description": "Сессия изменена",
-            "headers": {
-              "Set-Cookie": {
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "X-Trace-Id": {
-                "schema": {
-                  "type": "string",
-                  "format": "uuid"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Временно недоступно",
+          "403": {
+            "description": "Недопустимый Host, Origin или Authorization",
             "headers": {
               "X-Trace-Id": {
                 "schema": {
@@ -1302,6 +1284,24 @@
           },
           "413": {
             "description": "Слишком большое тело",
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Временно недоступно",
             "headers": {
               "X-Trace-Id": {
                 "schema": {
@@ -1418,6 +1418,22 @@
           }
         ],
         "responses": {
+          "204": {
+            "description": "Сессия изменена",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
           "400": {
             "description": "Запрос отклонён",
             "headers": {
@@ -1450,22 +1466,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "204": {
-            "description": "Сессия изменена",
-            "headers": {
-              "Set-Cookie": {
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "X-Trace-Id": {
-                "schema": {
-                  "type": "string",
-                  "format": "uuid"
                 }
               }
             }
@@ -1506,60 +1506,6 @@
           }
         ],
         "responses": {
-          "400": {
-            "description": "Запрос отклонён",
-            "headers": {
-              "X-Trace-Id": {
-                "schema": {
-                  "type": "string",
-                  "format": "uuid"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Недопустимый Host, Origin или Authorization",
-            "headers": {
-              "X-Trace-Id": {
-                "schema": {
-                  "type": "string",
-                  "format": "uuid"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Подтверждение не принято или сессия недействительна",
-            "headers": {
-              "X-Trace-Id": {
-                "schema": {
-                  "type": "string",
-                  "format": "uuid"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
           "200": {
             "description": "Успешно",
             "content": {
@@ -1598,8 +1544,44 @@
               }
             }
           },
-          "503": {
-            "description": "Временно недоступно",
+          "400": {
+            "description": "Запрос отклонён",
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Подтверждение не принято или сессия недействительна",
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Недопустимый Host, Origin или Authorization",
             "headers": {
               "X-Trace-Id": {
                 "schema": {
@@ -1618,6 +1600,24 @@
           },
           "413": {
             "description": "Слишком большое тело",
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Временно недоступно",
             "headers": {
               "X-Trace-Id": {
                 "schema": {
@@ -2043,24 +2043,6 @@
               }
             }
           },
-          "413": {
-            "description": "Слишком большой архив",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "headers": {
-              "X-Trace-Id": {
-                "schema": {
-                  "type": "string",
-                  "format": "uuid"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Требуется сессия",
             "content": {
@@ -2081,6 +2063,24 @@
           },
           "403": {
             "description": "Недопустимый источник",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Слишком большой архив",
             "content": {
               "application/json": {
                 "schema": {
@@ -2169,24 +2169,6 @@
               }
             }
           },
-          "404": {
-            "description": "Импорт не найден",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "headers": {
-              "X-Trace-Id": {
-                "schema": {
-                  "type": "string",
-                  "format": "uuid"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Требуется сессия",
             "content": {
@@ -2207,6 +2189,24 @@
           },
           "403": {
             "description": "Недопустимый источник",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Импорт не найден",
             "content": {
               "application/json": {
                 "schema": {
@@ -2844,6 +2844,118 @@
         "responses": {
           "200": {
             "description": "Значок приложения"
+          }
+        }
+      }
+    },
+    "/v1/auth/enroll": {
+      "post": {
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                },
+                "required": [
+                  "code"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "WebAuthn creation options"
+          },
+          "401": {
+            "description": "Отказ"
+          },
+          "403": {
+            "description": "Запрещено"
+          },
+          "429": {
+            "description": "Лимит запросов"
+          }
+        }
+      }
+    },
+    "/v1/auth/confirm": {
+      "post": {
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "rawId": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "const": "public-key"
+                  },
+                  "clientExtensionResults": {
+                    "type": "object",
+                    "maxProperties": 0
+                  },
+                  "response": {
+                    "type": "object",
+                    "required": [
+                      "clientDataJSON",
+                      "attestationObject"
+                    ],
+                    "properties": {
+                      "clientDataJSON": {
+                        "type": "string"
+                      },
+                      "attestationObject": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "code",
+                  "id",
+                  "rawId",
+                  "type",
+                  "clientExtensionResults",
+                  "response"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Ключ сохранён"
+          },
+          "401": {
+            "description": "Отказ"
+          },
+          "403": {
+            "description": "Запрещено"
+          },
+          "429": {
+            "description": "Лимит запросов"
           }
         }
       }

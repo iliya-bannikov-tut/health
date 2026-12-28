@@ -39,6 +39,14 @@ stack run --rm --no-deps -T worker node --input-type=module <tests/health.mjs
 stack run --rm --no-deps -T worker node --input-type=module <tests/daily.mjs
 stack up -d --wait redis
 stack run --rm --no-deps -T api node --input-type=module <tests/auth.mjs
+issue() {
+  stack exec -T postgres psql -qAt -U hub_admin -d hub -v owner="$WORKER_OWNER_ID" <infra/stand/issue.sql
+}
+for pass in first recovery; do
+  export TEST_CODE=$(issue)
+  stack run --rm --no-deps -T -e TEST_CODE api node --input-type=module <tests/enroll.mjs
+  unset TEST_CODE
+done
 db 'create database restored'
 stack exec -T postgres pg_dump -U hub_admin -Fc hub |
   stack exec -T postgres pg_restore --exit-on-error -U hub_admin -d restored

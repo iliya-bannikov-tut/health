@@ -26,7 +26,12 @@ const stamp = (iso: string | null) =>
 	iso
 		? `${new Date(iso).toLocaleString("ru", { timeZone: "UTC" })} UTC`
 		: "ещё не было";
-export const signIn = `<h1>Вход владельца</h1><article><h2>Личный кабинет</h2><p>Подтвердите вход зарегистрированным ключом доступа.</p><button id="login">Войти с ключом доступа</button><p role="status" id="notice"></p></article>`;
+export const signIn = `<h1>Вход владельца</h1><article><h2>Личный кабинет</h2><p>Подтвердите вход зарегистрированным ключом доступа.</p><button id="login">Войти с ключом доступа</button><p role="status" id="notice"></p></article>
+<article><details><summary>Первый вход или замена ключа</summary>
+<p>Введите одноразовый код из защищённой консоли. После регистрации старый ключ, сеансы и доступ устройств будут отозваны.</p>
+<label>Код на 10 минут<input id="ticket" type="password" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false" style="width:100%;font-size:16px"></label>
+<button id="register">Создать ключ доступа</button><p id="result" role="status"></p></details></article>
+<article><h2>Установка на iPhone</h2><p>Откройте сайт в Safari, нажмите «Поделиться» → «На экран Домой» → «Добавить». В приложении войдите с тем же ключом.</p></article>`;
 export function dashboard(data: Overview, gmail: boolean) {
 	const cards = data.sources
 		.map((item) => {
@@ -66,6 +71,40 @@ export function browser() {
 		notice.textContent =
 			"Не удалось выполнить запрос. Проверьте вход и повторите попытку.";
 	};
+	document.querySelector("#register")?.addEventListener("click", async () => {
+		const field = document.querySelector("#ticket") as HTMLInputElement;
+		const result = document.querySelector("#result") as HTMLElement;
+		const code = field.value.trim();
+		field.value = "";
+		try {
+			const options = await request("/v1/auth/enroll", "POST", { code });
+			const publicKey =
+				PublicKeyCredential.parseCreationOptionsFromJSON(options);
+			const key = (await navigator.credentials.create({
+				publicKey,
+			})) as PublicKeyCredential;
+			const response = key.response as AuthenticatorAttestationResponse;
+			const encode = (value: ArrayBuffer) =>
+				btoa(String.fromCharCode(...new Uint8Array(value)))
+					.replaceAll("+", "-")
+					.replaceAll("/", "_")
+					.replace(/=+$/, "");
+			await request("/v1/auth/confirm", "POST", {
+				code,
+				id: key.id,
+				rawId: encode(key.rawId),
+				type: key.type,
+				clientExtensionResults: {},
+				response: {
+					clientDataJSON: encode(response.clientDataJSON),
+					attestationObject: encode(response.attestationObject),
+				},
+			});
+			result.textContent = "Ключ создан. Нажмите «Войти с ключом доступа».";
+		} catch {
+			result.textContent = "Проверьте код и поддержку ключей в Safari.";
+		}
+	});
 	document.querySelector("#login")?.addEventListener("click", async () => {
 		try {
 			const options = await request("/v1/auth/options");

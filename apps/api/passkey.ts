@@ -1,7 +1,9 @@
 import cookie from "@fastify/cookie";
 import {
 	generateAuthenticationOptions,
+	generateRegistrationOptions,
 	verifyAuthenticationResponse,
+	verifyRegistrationResponse,
 } from "@simplewebauthn/server";
 import type { FastifyInstance } from "fastify";
 import type { Redis } from "ioredis";
@@ -18,14 +20,16 @@ import { sourceRoutes } from "./sources.ts";
 import { v1 } from "./v1.ts";
 
 const encoded = z.base64url().min(1).max(2048);
-export const configSchema = z.strictObject({
+const identity = z.strictObject({
 	origin: z
 		.url({ protocol: /^https$/ })
 		.refine((value) => new URL(value).origin === value),
 	owner: z.uuid(),
-	credential: encoded,
-	publicKey: encoded,
 });
+export const configSchema = z.union([
+	identity.extend({ credential: encoded, publicKey: encoded }),
+	identity.extend({ managed: z.literal(true) }),
+]);
 const assertion = z.strictObject({
 	id: encoded,
 	rawId: encoded,
@@ -37,6 +41,14 @@ const assertion = z.strictObject({
 		authenticatorData: encoded,
 		signature: encoded,
 		userHandle: encoded.optional().nullable(),
+	}),
+});
+const code = z.string().regex(/^[a-f0-9]{64}$/);
+const registration = assertion.extend({
+	code,
+	response: z.strictObject({
+		clientDataJSON: encoded,
+		attestationObject: z.base64url().min(1).max(16000),
 	}),
 });
 const session = "__Host-hub",
@@ -75,16 +87,81 @@ export function installOwner(
 			sourceRoutes(sub, sql, config.owner, sessions),
 		);
 		routes.register(async (sub) => imports(sub, sql, config.owner, sessions));
+		const current = () =>
+			"managed" in config ? sessions.current() : config;
+		routes.post("/v1/auth/enroll", { bodyLimit: 256 }, async (req, reply) => {
+			if (!("managed" in config)) return reply.code(403).send();
+			const rate = key(`issue:${Math.floor(Date.now() / 60000)}`);
+			const count = await redis.incr(rate);
+			if (count === 1) await redis.expire(rate, 120);
+			if (count > 10) return reply.code(429).send();
+			const input = z.strictObject({ code }).safeParse(req.body);
+			if (!input.success || !(await sessions.valid(input.data.code)))
+				return reply.code(401).send();
+			const options = await generateRegistrationOptions({
+				rpID: base.hostname,
+				rpName: "Health Hub",
+				userName: "Owner",
+				userID: new TextEncoder().encode(config.owner),
+				timeout: 60000,
+				attestationType: "none",
+				authenticatorSelection: {
+					residentKey: "required",
+					userVerification: "required",
+				},
+			});
+			const id = opaque();
+			await redis.set(key(`new:${id}`), options.challenge, "EX", 60);
+			return reply
+				.setCookie(challenge, id, { ...flags, maxAge: 60 })
+				.send(options);
+		});
+		routes.post(
+			"/v1/auth/confirm",
+			{ bodyLimit: 24576 },
+			async (req, reply) => {
+				const id = req.cookies[challenge];
+				reply.clearCookie(challenge, flags);
+				if (!("managed" in config) || !id || !/^[-\w]{43}$/.test(id))
+					return reply.code(401).send();
+				const expectedChallenge = await redis.getdel(key(`new:${id}`));
+				const input = registration.safeParse(req.body);
+				if (!expectedChallenge || !input.success) return reply.code(401).send();
+				const { code, ...response } = input.data;
+				const result = await verifyRegistrationResponse({
+					response,
+					expectedChallenge,
+					expectedOrigin: base.origin,
+					expectedRPID: base.hostname,
+					requireUserVerification: true,
+				}).catch(() => null);
+				if (!result?.verified) return reply.code(401).send();
+				const credential = result.registrationInfo.credential;
+				if (
+					response.rawId !== credential.id ||
+					response.id !== credential.id ||
+					!(await sessions.replace(
+						code,
+						credential.id,
+						Buffer.from(credential.publicKey).toString("base64url"),
+					))
+				)
+					return reply.code(401).send();
+				return reply.clearCookie(session, flags).code(204).send();
+			},
+		);
 		routes.post("/v1/auth/options", async (_, reply) => {
 			const rate = key(`rate:${Math.floor(Date.now() / 60000)}`);
 			const attempts = await redis.incr(rate);
 			if (attempts === 1) await redis.expire(rate, 120);
 			if (attempts > 20) return reply.code(429).send();
+			const active = await current();
+			if (!active) return reply.code(401).send();
 			const options = await generateAuthenticationOptions({
 				rpID: base.hostname,
 				userVerification: "required",
 				timeout: 60000,
-				allowCredentials: [{ id: config.credential }],
+				allowCredentials: [{ id: active.credential }],
 			});
 			const id = opaque();
 			await redis.set(key(id), options.challenge, "EX", 60);
@@ -98,11 +175,13 @@ export function installOwner(
 			if (!id || !/^[-\w]{43}$/.test(id)) return reply.code(401).send();
 			const expectedChallenge = await redis.getdel(key(id));
 			const parsed = assertion.safeParse(req.body);
+			const active = await current();
 			if (
 				!expectedChallenge ||
 				!parsed.success ||
-				parsed.data.id !== config.credential ||
-				parsed.data.rawId !== config.credential
+				!active ||
+				parsed.data.id !== active.credential ||
+				parsed.data.rawId !== active.credential
 			)
 				return reply.code(401).send();
 			const { response, ...rest } = parsed.data;
@@ -119,18 +198,19 @@ export function installOwner(
 				expectedRPID: base.hostname,
 				requireUserVerification: true,
 				credential: {
-					id: config.credential,
+					id: active.credential,
 					publicKey: Uint8Array.from(
-						Buffer.from(config.publicKey, "base64url"),
+						Buffer.from(active.publicKey, "base64url"),
 					),
 					counter: 0,
 				},
 			}).catch(() => null);
 			if (!result?.verified) return reply.code(401).send();
 			const token = await sessions.create(
-				config.credential,
+				active.credential,
 				result.authenticationInfo.newCounter,
 				req.cookies[session],
+				"managed" in config ? active.publicKey : undefined,
 			);
 			if (!token) return reply.code(401).send();
 			return reply
