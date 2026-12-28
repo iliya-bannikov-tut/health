@@ -7,6 +7,18 @@ export function v1(
 	origin: string,
 	valid: (id: string) => Promise<boolean>,
 ) {
+	apiHeaders(app, origin);
+	app.get("/v1/metrics/catalog", async (req, reply) => {
+		const token = req.cookies["__Host-hub"];
+		if (req.headers.authorization || !token || !(await valid(token)))
+			return reply.code(401).send();
+		const page = catalogPage(req.query, String(reply.getHeader("x-trace-id")));
+		if (!page) return reply.code(422).send();
+		return page;
+	});
+}
+
+export function apiHeaders(app: FastifyInstance, origin: string) {
 	const host = new URL(origin).host;
 	app.addHook("onRequest", async (req, reply) => {
 		const id = randomUUID();
@@ -34,13 +46,5 @@ export function v1(
 			traceId: reply.getHeader("x-trace-id"),
 			error: { code },
 		});
-	});
-	app.get("/v1/metrics/catalog", async (req, reply) => {
-		const token = req.cookies["__Host-hub"];
-		if (req.headers.authorization || !token || !(await valid(token)))
-			return reply.code(401).send();
-		const page = catalogPage(req.query, String(reply.getHeader("x-trace-id")));
-		if (!page) return reply.code(422).send();
-		return page;
 	});
 }

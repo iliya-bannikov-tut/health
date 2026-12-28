@@ -1,6 +1,8 @@
 import { storageService } from "../../packages/runtime/storage.ts";
 import { ownerSessions } from "../../packages/storage/sessions.ts";
+import { batches } from "./batches.ts";
 import { configSchema, installOwner } from "./passkey.ts";
+import { apiHeaders } from "./v1.ts";
 
 const { app, sql, redis } = storageService();
 if (process.env.OWNER_PASSKEY) {
@@ -10,6 +12,11 @@ if (process.env.OWNER_PASSKEY) {
 	} catch {
 		throw new Error("Invalid owner passkey configuration");
 	}
-	installOwner(app, config, redis, ownerSessions(sql, config.owner));
+	const sessions = ownerSessions(sql, config.owner);
+	installOwner(app, config, redis, sessions);
+	app.register(async (routes) => {
+		apiHeaders(routes, config.origin);
+		batches(routes, sql, redis, sessions);
+	});
 }
 await app.listen({ host: "0.0.0.0", port: 3000 });

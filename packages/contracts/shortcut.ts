@@ -49,7 +49,7 @@ export const metrics = {
 	HeartRateVariabilitySDNN: ["ms", "median"],
 	SleepAnalysis: ["stage", "interval"],
 } as const;
-const sample = z
+export const sample = z
 	.strictObject({
 		metric: z.enum(metricsKeys()),
 		start: z.iso.datetime({ offset: true }),

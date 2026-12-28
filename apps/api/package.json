@@ -12,6 +12,7 @@
 		"@simplewebauthn/server": "14.2.1",
 		"fastify": "5.12.10",
 		"ioredis": "6.2.0",
+		"postgres": "4.4.0",
 		"zod": "4.6.7"
 	}
 }
