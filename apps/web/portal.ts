@@ -60,6 +60,11 @@ export function browser() {
 	window.addEventListener("pageshow", (event) => {
 		if (event.persisted) location.reload();
 	});
+	const encode = (value: ArrayBuffer) =>
+		btoa(String.fromCharCode(...new Uint8Array(value)))
+			.replaceAll("+", "-")
+			.replaceAll("/", "_")
+			.replace(/=+$/, "");
 	const notice = document.querySelector("#notice") as HTMLElement;
 	async function request(url: string, method = "POST", data?: unknown) {
 		const res = await fetch(url, {
@@ -87,11 +92,6 @@ export function browser() {
 				publicKey,
 			})) as PublicKeyCredential;
 			const response = key.response as AuthenticatorAttestationResponse;
-			const encode = (value: ArrayBuffer) =>
-				btoa(String.fromCharCode(...new Uint8Array(value)))
-					.replaceAll("+", "-")
-					.replaceAll("/", "_")
-					.replace(/=+$/, "");
 			await request("/v1/auth/confirm", "POST", {
 				code,
 				id: key.id,
@@ -116,13 +116,18 @@ export function browser() {
 			const credential = (await navigator.credentials.get({
 				publicKey,
 			})) as PublicKeyCredential;
-			const { id, rawId, type, response } = credential.toJSON();
+			const proof = credential.response as AuthenticatorAssertionResponse;
 			await request("/v1/auth/verify", "POST", {
-				id,
-				rawId,
-				type,
+				id: credential.id,
+				rawId: encode(credential.rawId),
+				type: credential.type,
 				clientExtensionResults: {},
-				response,
+				response: {
+					clientDataJSON: encode(proof.clientDataJSON),
+					authenticatorData: encode(proof.authenticatorData),
+					signature: encode(proof.signature),
+					userHandle: proof.userHandle ? encode(proof.userHandle) : null,
+				},
 			});
 			location.assign("/sources");
 		} catch {
