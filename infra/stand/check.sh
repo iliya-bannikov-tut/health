@@ -19,3 +19,4 @@ for (const service of [api,worker,postgres,redis]) {
 }
 assert(!api.environment.POSTGRES_PASSWORD && !worker.environment.POSTGRES_PASSWORD)
 '
+bash infra/stand/simulate.sh

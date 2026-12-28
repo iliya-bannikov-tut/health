@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# Called with empty environment except HOME, PATH, XDG_RUNTIME_DIR, DOCKER_HOST.
+set -euo pipefail
+umask 077
+[[ $# == 0 ]] || exit 64
+IFS= read -r request || exit 64
+[[ $request =~ ^(deploy|rollback)\ ([a-f0-9]{40})\ (sha256:[a-f0-9]{64})$ ]] || exit 64
+action=${BASH_REMATCH[1]}
+sha=${BASH_REMATCH[2]}
+digest=${BASH_REMATCH[3]}
+cd /opt/personal-health-hub
+state=/var/lib/health-releases
+exec 9>"$state/lock"
+flock -n 9 || exit 75
+old=none
+if [[ -f $state/current ]]; then
+  old=$(cat "$state/current")
+  [[ $old =~ ^[a-f0-9]{40}\ sha256:[a-f0-9]{64}$ ]]
+fi
+# Approval covers the exact transition and backwards compatibility.
+read -r until approved </etc/health/approval
+[[ $until =~ ^[0-9]{10}$ && $approved == "$request from $old compatible" ]]
+now=$(date +%s)
+(( now < until && until <= now + 1800 ))
+if [[ $action == rollback ]]; then
+  [[ $(cat "$state/previous") == "$sha $digest" ]]
+fi
+(( $(nproc) >= 2 ))
+awk '/MemAvailable:/{ok=$2>=2097152} END{exit !ok}' /proc/meminfo
+awk -v limit="$(nproc)" '{exit !($2<=limit-1)}' /proc/loadavg
+disk=$(docker info --format '{{.DockerRootDir}}')
+[[ -d $disk ]]
+capacity() {
+  local path
+  for path in "$disk" /var/backups/health; do
+    df -Pm "$path" | awk -v need="$1" 'NR==2{ok=$4>=need} END{exit !ok}'
+    df -Pi "$path" | awk 'NR==2{ok=$4>0.2*$2} END{exit !ok}'
+  done
+}
+capacity 12288
+export HUB_IMAGE="ghcr.io/iliya-bannikov-tut/health@$digest"
+stack() { docker compose -p hub-stand -f infra/stand/compose.yaml --env-file /etc/health/runtime.env "$@"; }
+db() { stack exec -T postgres psql -XAt -v ON_ERROR_STOP=1 -U hub_admin -d hub -c "$1"; }
+ready() {
+  stack up -d --no-deps --wait --wait-timeout 90 api worker || return 1
+  [[ $(db 'select 1') == 1 ]] || return 1
+  curl -fsS --max-time 5 http://127.0.0.1:13461/ready | grep -q '"ok"' || return 1
+  curl -fsS --max-time 10 "https://$(cat /etc/health/hostname)/login" | grep -q 'id="login"' || return 1
+}
+docker pull "$HUB_IMAGE"
+[[ $(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$HUB_IMAGE") == "$sha" ]]
+if [[ $old == none ]]; then
+  stack up -d --wait postgres redis
+fi
+size=$(db "select pg_database_size('hub')/1048576+1")
+[[ $size =~ ^[0-9]+$ ]]
+capacity "$((12288+2*size))"
+bash infra/stand/backup.sh
+recover() {
+  trap - ERR
+  if [[ $old == none ]]; then
+    stack stop api worker
+  else
+    export HUB_IMAGE="ghcr.io/iliya-bannikov-tut/health@${old#* }"
+    ready || { stack stop api worker; exit 71; }
+  fi
+  exit 70
+}
+trap recover ERR
+stack stop api worker
+if [[ $action == deploy ]]; then stack run --no-deps --rm -T migrate; fi
+ready || recover
+printf '%s\n' "$old" >"$state/previous.tmp"
+mv "$state/previous.tmp" "$state/previous"
+printf '%s %s\n' "$sha" "$digest" >"$state/current.tmp"
+mv "$state/current.tmp" "$state/current"
+trap - ERR
+echo "healthy $sha"

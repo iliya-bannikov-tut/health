@@ -1,0 +1,87 @@
+name: Protected stand
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        type: choice
+        options: [build, deploy, rollback]
+        required: true
+      digest:
+        description: Approved sha256 digest for deploy or rollback
+        required: false
+      previous:
+        description: Previous full SHA for rollback only
+        required: false
+permissions: {}
+concurrency:
+  group: health-production
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && github.repository == 'iliya-bannikov-tut/health'
+    runs-on: ubuntu-24.04
+    permissions: {contents: read, actions: read}
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=push&branch=main&head_sha=$GITHUB_SHA" |
+            jq -e --arg sha "$GITHUB_SHA" '.workflow_runs[0] | .head_sha==$sha and .conclusion=="success"'
+  build:
+    needs: verify
+    if: inputs.operation == 'build'
+    runs-on: ubuntu-24.04
+    permissions: {contents: read, packages: write}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          docker buildx build --push -f infra/Dockerfile --metadata-file "$RUNNER_TEMP/image.json" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "ghcr.io/$GITHUB_REPOSITORY:$GITHUB_SHA" .
+          jq -er '."containerimage.digest"' "$RUNNER_TEMP/image.json" >> "$GITHUB_STEP_SUMMARY"
+  release:
+    needs: verify
+    if: inputs.operation == 'deploy' || inputs.operation == 'rollback'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: production
+    permissions: {contents: read}
+    steps:
+      - env:
+          OP: ${{ inputs.operation }}
+          DIGEST: ${{ inputs.digest }}
+          PREVIOUS: ${{ inputs.previous }}
+          HOST: ${{ vars.VPS_HOST }}
+          PORT: ${{ vars.VPS_PORT }}
+          USERNAME: ${{ vars.VPS_USER }}
+          KEY: ${{ secrets.VPS_SSH_KEY }}
+          PIN: ${{ secrets.VPS_KNOWN_HOSTS }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          [[ $HOST =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ && $PORT =~ ^[0-9]{1,5}$ && $USERNAME == health-deploy ]]
+          [[ $DIGEST =~ ^sha256:[0-9a-f]{64}$ ]]
+          target=$GITHUB_SHA
+          if [[ $OP == rollback ]]; then
+            [[ $PREVIOUS =~ ^[0-9a-f]{40}$ ]]
+            target=$PREVIOUS
+          fi
+          umask 077
+          dir=$(mktemp -d)
+          trap 'rm -f "$dir/key" "$dir/pin"; rmdir "$dir"' EXIT
+          printf '%s\n' "$KEY" >"$dir/key"
+          printf '%s\n' "$PIN" >"$dir/pin"
+          unset KEY PIN GH_TOKEN
+          ssh -F /dev/null -nT -o BatchMode=yes -o IdentitiesOnly=yes -o ClearAllForwardings=yes \
+            -o StrictHostKeyChecking=yes -o UpdateHostKeys=no -o GlobalKnownHostsFile=/dev/null \
+            -o UserKnownHostsFile="$dir/pin" -p "$PORT" -i "$dir/key" "$USERNAME@$HOST" "$OP $target $DIGEST"
