@@ -22,15 +22,16 @@ try {
 	});
 	const q = { owner, catalog, menu: "a", provider: "fixture", hourlyLimit: 3 };
 	const both = await Promise.all([reserve(sql, q), reserve(sql, q)]);
-	assert.deepEqual(
-		both.map((r) => r.status).sort(),
-		["fetch", "wait"],
-	);
+	assert.deepEqual(both.map((r) => r.status).sort(), ["fetch", "wait"]);
 	const first = both.find((r) => r.lease);
 	assert.ok(await finish(sql, q, first.lease, version));
 	assert.equal((await reserve(sql, q)).version, version);
-	await withOwner(sql, owner, (tx) => tx`update nutrition_cache
-		set expires_at=now() where catalog_id=${catalog}`);
+	await withOwner(
+		sql,
+		owner,
+		(tx) => tx`update nutrition_cache
+		set expires_at=now() where catalog_id=${catalog}`,
+	);
 	const retry = await reserve(sql, q);
 	assert.equal(retry.status, "fetch");
 	const newer = { ...q, menu: "b" };
