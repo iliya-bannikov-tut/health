@@ -13,7 +13,7 @@ if (process.env.OWNER_PASSKEY) {
 		throw new Error("Invalid owner passkey configuration");
 	}
 	const sessions = ownerSessions(sql, config.owner);
-	installOwner(app, config, redis, sessions);
+	installOwner(app, config, redis, sessions, sql);
 	app.register(async (routes) => {
 		apiHeaders(routes, config.origin);
 		batches(routes, sql, redis, sessions);

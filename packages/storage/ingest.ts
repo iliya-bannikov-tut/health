@@ -6,7 +6,7 @@ import { withOwner } from "./owner.ts";
 
 const hash = (value: unknown) =>
 	createHash("sha256").update(JSON.stringify(value)).digest();
-function offset(value: string) {
+export function offset(value: string) {
 	if (value.endsWith("Z")) return 0;
 	return (
 		(value.at(-6) === "-" ? -1 : 1) *

@@ -4,6 +4,7 @@ import test from "node:test";
 import cookie from "@fastify/cookie";
 import Fastify from "fastify";
 import { v1 } from "../apps/api/v1.ts";
+import { statusResult, uploadResult } from "../packages/contracts/imports.ts";
 import { metrics } from "../packages/contracts/shortcut.ts";
 import {
 	apiError,
@@ -92,6 +93,8 @@ test("published OpenAPI models match the shared contracts", async () => {
 	const spec = JSON.parse(readFileSync("docs/openapi.json", "utf8"));
 	for (const [name, schema] of Object.entries({
 		ApiError: apiError,
+		ImportStatus: statusResult,
+		UploadResult: uploadResult,
 		CatalogPage: catalogResult,
 		SeriesQuery: seriesQuery,
 	})) {

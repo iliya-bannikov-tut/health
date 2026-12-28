@@ -1,4 +1,5 @@
 import type { Sql, TransactionSql } from "postgres";
+import { runImport } from "./imports.ts";
 import { withOwner } from "./owner.ts";
 
 export async function enqueue(
@@ -32,12 +33,18 @@ export function consume(sql: Sql, owner: string, id: string) {
 		if (!job) return;
 		try {
 			await tx.savepoint(async (inner) => {
+				if (job.kind === "apple_import") {
+					await runImport(inner, owner, job.object_id);
+					return;
+				}
 				if (job.kind !== "audit_received") throw new Error("Unknown task");
 				await inner`insert into audit_events(user_id,actor,action,object)
  values(${owner},'worker','batch.received',${job.object_id})`;
 			});
 		} catch {
 			const attempt = job.attempts + 1;
+			if (attempt >= 3 && job.kind === "apple_import")
+				await tx`delete from import_chunks where import_id=${job.object_id}`;
 			const retry = new Date(
 				Date.now() +
 					1000 * 2 ** (attempt - 1) +
@@ -47,6 +54,8 @@ export function consume(sql: Sql, owner: string, id: string) {
  retry_at=${retry},publish_at=${retry} where id=${id}`;
 			return;
 		}
+		if (job.kind === "apple_import")
+			await tx`delete from import_chunks where import_id=${job.object_id}`;
 		await tx`update outbox set status='done',attempts=attempts+1 where id=${id}`;
 	});
 }

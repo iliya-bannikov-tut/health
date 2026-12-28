@@ -38,7 +38,7 @@ const config = configSchema.parse({
 });
 const { app, sql, redis } = storageService();
 const sessions = ownerSessions(sql, owner);
-installOwner(app, config, redis, sessions);
+installOwner(app, config, redis, sessions, sql);
 const post = (action, cookies = {}, payload, headers = {}) =>
 	app.inject({
 		method: "POST",

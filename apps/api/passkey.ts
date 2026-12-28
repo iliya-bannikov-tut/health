@@ -5,12 +5,14 @@ import {
 } from "@simplewebauthn/server";
 import type { FastifyInstance } from "fastify";
 import type { Redis } from "ioredis";
+import type { Sql } from "postgres";
 import { z } from "zod";
 import {
 	opaque,
 	type ownerSessions,
 	sessionLifetime,
 } from "../../packages/storage/sessions.ts";
+import { imports } from "./imports.ts";
 import { v1 } from "./v1.ts";
 
 const encoded = z.base64url().min(1).max(2048);
@@ -48,6 +50,7 @@ export function installOwner(
 	config: z.infer<typeof configSchema>,
 	redis: Redis,
 	sessions: ReturnType<typeof ownerSessions>,
+	sql: Sql,
 ) {
 	const base = new URL(config.origin);
 	const key = (id: string) => `hub:passkey:${config.owner}:${id}`;
@@ -63,6 +66,7 @@ export function installOwner(
 			)
 				return reply.code(403).send();
 		});
+		routes.register(async (sub) => imports(sub, sql, config.owner, sessions));
 		routes.post("/v1/auth/options", async (_, reply) => {
 			const rate = key(`rate:${Math.floor(Date.now() / 60000)}`);
 			const attempts = await redis.incr(rate);
