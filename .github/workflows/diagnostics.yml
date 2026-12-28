@@ -1,0 +1,66 @@
+name: Restricted diagnostics
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 * * * *'
+permissions: {}
+concurrency: health-diagnostics
+jobs:
+  inspect:
+    if: github.ref == 'refs/heads/project-work' && vars.HEALTH_DIAG_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Check restricted SSH and numeric summary
+        shell: python
+        env:
+          BUNDLE: ${{ secrets.HEALTH_DIAG_BUNDLE }}
+        run: |
+          import base64, ipaddress, json, os, re, subprocess, tempfile
+          from pathlib import Path
+
+          def parse(raw):
+              m = re.fullmatch(
+                  rb"([0-9]+)\n([0-9]+\.[0-9]+) ([0-9]+\.[0-9]+) ([0-9]+\.[0-9]+)\n"
+                  rb"MemAvailable: +([0-9]+) kB\nSwapFree: +([0-9]+) kB\n"
+                  rb"([0-9]+)\noom_kill ([0-9]+)\n", raw)
+              if not m or len(raw) > 256:
+                  raise ValueError()
+              return tuple(x.decode("ascii") for x in m.groups())
+
+          def check():
+              decode = lambda s: base64.b64decode(s, validate=True)
+              data = json.loads(decode(os.environ.pop("BUNDLE")))
+              host, kind, public = data["pin"].split()
+              assert kind == "ssh-ed25519" and len(decode(public)) == 51
+              host = str(ipaddress.IPv4Address(host))
+              with tempfile.TemporaryDirectory() as folder:
+                  key = Path(folder) / "key"
+                  pin = Path(folder) / "pin"
+                  key.touch(mode=0o600)
+                  key.write_bytes(decode(data["key"]))
+                  pin.write_text(f"{host} {kind} {public}\n")
+                  def request(command, expected):
+                      result = subprocess.run([
+                          "ssh", "-nT", "-F", "/dev/null", "-i", str(key),
+                          "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes",
+                          "-o", "StrictHostKeyChecking=yes", "-o", "GlobalKnownHostsFile=/dev/null",
+                          "-o", f"UserKnownHostsFile={pin}", "-o", "UpdateHostKeys=no",
+                          "-o", "ClearAllForwardings=yes", "-o", "ConnectTimeout=8",
+                          f"health-diag@{host}", command
+                      ], capture_output=True, timeout=15)
+                      if result.returncode != expected or result.stderr:
+                          raise ValueError()
+                      return result.stdout
+                  if request("id", 64):
+                      raise ValueError()
+                  cpu, l1, l5, l15, ram, swap, disk, oom = parse(request("summary", 0))
+                  print(f"CPU {cpu} load {l1}/{l5}/{l15} RAM available {ram} KiB swap free {swap} KiB disk free {disk} MiB OOM {oom}")
+                  if int(oom) or int(ram) < 2097152 or int(disk) < 12288:
+                      raise ValueError()
+
+          if __name__ == "__main__":
+              try:
+                  check()
+              except Exception:
+                  raise SystemExit("Diagnostic failed or resources below minimum")

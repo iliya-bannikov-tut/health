@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+python3 infra/stand/test-diagnostics.py
 for file in infra/stand/*.sh; do bash -n "$file"; done
 export HUB_HOST=hub.example.org HUB_IMAGE="$1-app:dev"
 [[ $1 == hub-test-* ]]
