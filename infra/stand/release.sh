@@ -18,16 +18,25 @@ if [[ -f $state/current ]]; then
   [[ $old =~ ^[a-f0-9]{40}\ sha256:[a-f0-9]{64}$ ]]
 fi
 # Approval covers the exact transition and backwards compatibility.
-read -r until approved </etc/health/approval
-[[ $until =~ ^[0-9]{10}$ && $approved == "$request from $old compatible" ]]
-now=$(date +%s)
-(( now < until && until <= now + 1800 ))
+approval() {
+  read -r until approved </etc/health/approval || return 1
+  [[ $until =~ ^[0-9]{10}$ && $approved == "$request from $old compatible" ]] || return 1
+  now=$(date +%s)
+  (( now < until && until <= now + 1800 ))
+}
+approval
 if [[ $action == rollback ]]; then
   [[ $(cat "$state/previous") == "$sha $digest" ]]
 fi
 (( $(nproc) >= 2 ))
 awk '/MemAvailable:/{ok=$2>=2097152} END{exit !ok}' /proc/meminfo
-awk -v limit="$(nproc)" '{exit !($2<=limit-1)}' /proc/loadavg
+awk -v limit="$(nproc)" '{exit !($2<=limit-1.25)}' /proc/loadavg
+[[ $(docker info --format '{{.CgroupVersion}}:{{.CgroupDriver}}') == 2:systemd ]]
+docker info --format '{{range .SecurityOptions}}{{println .}}{{end}}' | grep -Fx 'name=rootless' >/dev/null
+if [[ $old != none ]]; then
+  prior="ghcr.io/iliya-bannikov-tut/health@${old#* }"
+  [[ $(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$prior") == "${old%% *}" ]]
+fi
 disk=$(docker info --format '{{.DockerRootDir}}')
 [[ -d $disk ]]
 capacity() {
@@ -49,6 +58,7 @@ ready() {
 }
 docker pull "$HUB_IMAGE"
 [[ $(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$HUB_IMAGE") == "$sha" ]]
+approval
 if [[ $old == none ]]; then
   stack up -d --wait postgres redis
 fi
@@ -56,7 +66,7 @@ size=$(db "select pg_database_size('hub')/1048576+1")
 [[ $size =~ ^[0-9]+$ ]]
 capacity "$((12288+2*size))"
 recover() {
-  trap - ERR
+  trap - ERR INT TERM HUP
   if [[ $old == none ]]; then
     stack stop api worker
   else
@@ -65,14 +75,17 @@ recover() {
   fi
   exit 70
 }
-trap recover ERR
+approval
+trap recover ERR INT TERM HUP
 stack stop api worker
 bash infra/stand/backup.sh
+approval
+capacity "$((12288+2*size))"
 if [[ $action == deploy ]]; then stack run --no-deps --rm -T migrate; fi
 ready || recover
 printf '%s\n' "$old" >"$state/previous.tmp"
 mv "$state/previous.tmp" "$state/previous"
 printf '%s %s\n' "$sha" "$digest" >"$state/current.tmp"
 mv "$state/current.tmp" "$state/current"
-trap - ERR
+trap - ERR INT TERM HUP
 echo "healthy $sha"

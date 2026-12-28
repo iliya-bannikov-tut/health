@@ -6,7 +6,7 @@ cd "$dir"
 mkdir state
 base=$(cd "$OLDPWD" && pwd)
 sed -e "s|/opt/personal-health-hub|$dir|g;s|/var/lib/health-releases|$dir/state|g;s|/etc/health/|$dir/|g" \
-    -e 's/^bash infra\/stand\/backup.sh$/echo backup >>events/' \
+    -e 's/^bash infra\/stand\/backup.sh$/echo backup >>events; test ! -f broken/' \
     -e 's|^awk .* /proc/.*|:|' "$base/infra/stand/release.sh" >test.sh
 old=$(printf 'a%.0s' {1..40})
 new=$(printf 'b%.0s' {1..40})
@@ -18,8 +18,8 @@ echo "$(($(date +%s)+600)) deploy $new $other from $old $digest compatible" >app
 docker() {
   echo "$*" >>events
   case "$1" in
-    info) echo "$PWD";;
-    image) echo "$new";;
+    info) case "$*" in *Cgroup*) echo 2:systemd;; *SecurityOptions*) echo "${mode:-name=rootless}";; *) echo "$PWD";; esac;;
+    image) if [[ $* == *"$other" ]]; then echo "$new"; else echo "${priorLabel:-$old}"; fi;;
     compose)
       case "$*" in
         *pg_database_size*) echo 2;;
@@ -34,11 +34,22 @@ curl() {
   echo '"ok" id="login"'
 }
 export -f docker nproc df curl
-export new other
+export new other old
 for invalid in 'sh' "deploy $old $digest" "deploy $new $other; id" "rollback $old $digest"; do
   if bash test.sh <<<"$invalid"; then exit 1; fi
 done
 test ! -f events
+if mode=rootful bash test.sh <<<"deploy $new $other"; then exit 1; fi
+if priorLabel=missing bash test.sh <<<"deploy $new $other"; then exit 1; fi
+! grep -q 'stop api worker' events || exit 1
+touch broken
+rc=0
+bash test.sh <<<"deploy $new $other" || rc=$?
+test "$rc" = 70
+test "$(cat state/current)" = "$old $digest"
+if grep -q 'run .*migrate' events; then exit 1; fi
+rm broken
+: >events
 touch fail
 rc=0
 bash test.sh <<<"deploy $new $other" || rc=$?
@@ -51,3 +62,10 @@ rm fail
 bash test.sh <<<"deploy $new $other"
 test "$(cat state/current)" = "$new $other"
 test "$(cat state/previous)" = "$old $digest"
+
+echo "$(($(date +%s)+600)) rollback $old $digest from $new $other compatible" >approval
+: >events
+bash test.sh <<<"rollback $old $digest"
+test "$(cat state/current)" = "$old $digest"
+if grep -q 'run .*migrate' events; then exit 1; fi
+echo 'Isolation, missing image, backup failure, HTTP failure and explicit rollback passed'

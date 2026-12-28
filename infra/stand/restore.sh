@@ -7,6 +7,8 @@ umask 077
 unset PGHOSTADDR PGSERVICE PGOPTIONS
 export PGHOST=/run/health-restore PGUSER=hub_admin PGPORT=5432
 sha256sum "$1" | cmp - "$1.sha256"
+# Reject an unreadable archive before allocating a recovery database.
+age -d -i /run/health-restore/identity "$1" | pg_restore --file=/dev/null
 createdb --template=template0 hub_restore
 age -d -i /run/health-restore/identity "$1" |
   pg_restore --single-transaction --exit-on-error -d hub_restore

@@ -63,6 +63,11 @@ TEST_CODE="$code" timeout 55 node infra/stand/phone.mjs "$profile/DevToolsActive
 age-keygen -o "$tmp/key" 2>/dev/null
 age-keygen -y "$tmp/key" >"$tmp/public"
 stack exec -T postgres pg_dump -Fc -U hub_admin hub | age -R "$tmp/public" >"$tmp/snapshot.age"
+age -d -i "$tmp/key" "$tmp/snapshot.age" |
+  stack exec -T postgres pg_restore --file=/dev/null
+head -c 128 "$tmp/snapshot.age" >"$tmp/truncated.age"
+if age -d -i "$tmp/key" "$tmp/truncated.age" >/dev/null 2>&1; then exit 1; fi
+echo 'Archive preflight and rejection of truncated ciphertext passed'
 stack exec -T postgres createdb -U hub_admin hub_restore
 age -d -i "$tmp/key" "$tmp/snapshot.age" |
   stack exec -T postgres pg_restore --single-transaction --exit-on-error -U hub_admin -d hub_restore
