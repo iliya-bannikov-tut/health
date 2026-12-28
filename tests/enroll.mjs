@@ -57,6 +57,9 @@ try {
 	);
 	const start = await post("enroll", {}, { code });
 	assert.equal(start.statusCode, 200);
+	assert.deepEqual(start.json().pubKeyCredParams, [
+		{ type: "public-key", alg: -7 },
+	]);
 	const cookies = { "__Host-challenge": start.cookies[0].value };
 	const authData = Buffer.concat([
 		hash(host),

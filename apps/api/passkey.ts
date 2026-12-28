@@ -104,6 +104,7 @@ export function installOwner(
 				userID: new TextEncoder().encode(config.owner),
 				timeout: 60000,
 				attestationType: "none",
+				supportedAlgorithmIDs: [-7],
 				authenticatorSelection: {
 					residentKey: "required",
 					userVerification: "required",
@@ -129,6 +130,7 @@ export function installOwner(
 				const { code, ...response } = input.data;
 				const result = await verifyRegistrationResponse({
 					response,
+					supportedAlgorithmIDs: [-7],
 					expectedChallenge,
 					expectedOrigin: base.origin,
 					expectedRPID: base.hostname,
