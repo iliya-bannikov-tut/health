@@ -6,20 +6,10 @@ tmp=$(mktemp -d)
 project="$1-preview"
 export HUB_IMAGE="$1-app:dev" HUB_HOST=hub.example.org:19443
 export XDG_DATA_HOME="$tmp/data" XDG_CONFIG_HOME="$tmp/config"
-# A test-only observer reports fixed failure stages, never inputs or exceptions.
-docker run --rm --network none --entrypoint cat "$HUB_IMAGE" /hub/apps/api/passkey.js |
-  sed '/"\/v1\/auth\/verify"/,/"\/v1\/auth\/logout"/{
-    /const parsed = assertion.safeParse/a\            console.info("challenge and schema", Boolean(expectedChallenge), parsed.success, parsed.success ? "ok" : parsed.error.issues.map(e => [e.path.join("."), e.code]).join(";"));
-    /const token = await sessions.create/i\            console.info("signature accepted");
-    /const result = await verifyAuthenticationResponse/i\            console.info("identity accepted");
-  }' >"$tmp/passkey.js"
-chmod 644 "$tmp/passkey.js"
-printf 'services:\n  api:\n    volumes: ["%s/passkey.js:/hub/apps/api/passkey.js:ro"]\n' "$tmp" >"$tmp/observe.yaml"
-stack() { docker compose --env-file .env.example -p "$project" -f infra/stand/compose.yaml -f "$tmp/observe.yaml" "$@"; }
+stack() { docker compose --env-file .env.example -p "$project" -f infra/stand/compose.yaml "$@"; }
 cleanup() {
   if [[ -n ${chrome:-} ]]; then kill "$chrome" || true; fi
   if [[ -n ${proxy:-} ]]; then kill "$proxy" || true; fi
-  stack logs api | grep -E "challenge and schema|signature accepted|identity accepted|rejected stage" || true
   stack down -v
   rm -rf -- "$tmp"
 }
@@ -78,3 +68,6 @@ age -d -i "$tmp/key" "$tmp/snapshot.age" |
   stack exec -T postgres pg_restore --single-transaction --exit-on-error -U hub_admin -d hub_restore
 test "$(stack exec -T postgres psql -U hub_admin -d hub_restore -Atc 'select count(*) from owner_keys where credential is not null')" = 1
 echo 'Encrypted backup restored into a distinct DB'
+stack exec -T postgres psql -X -U hub_admin -d hub_restore -v ON_ERROR_STOP=1 <infra/stand/sanitize.sql
+test "$(stack exec -T postgres psql -U hub_admin -d hub_restore -Atc 'select count(*) from owner_keys where credential is not null or ticket is not null')" = 0
+echo 'Restored database requires fresh owner verification'

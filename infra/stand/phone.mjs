@@ -28,7 +28,7 @@ async function send(method, params = {}) {
   }
 }
 async function js(expression) {
-  const res = await send("Runtime.evaluate", {expression, userGesture:true, returnByValue:true});
+  const res = await send("Runtime.evaluate", {expression, awaitPromise:true,userGesture:true, returnByValue:true});
   assert(!res.exceptionDetails, "page script failed");
   return res.result.value;
 }
@@ -63,6 +63,19 @@ await delay(500);
 await js("document.querySelector('#login').click()");
 await wait("!!document.querySelector('#logout')", "signed session");
 await widths();
+const times = await js(`(async () => {
+  const samples = [];
+  for (let i = 0; i < 21; i++) {
+    const start = performance.now();
+    const res = await fetch("/sources", {redirect:"error", cache:"no-store"});
+    if (!res.ok || !(res.headers.get("cache-control") || "").includes("no-store")) throw Error();
+    await res.arrayBuffer();
+    if (i) samples.push(performance.now() - start);
+  }
+  return samples.sort((a,b) => a-b);
+})()`);
+console.log("Synthetic warm dashboard p95 ms", Math.round(times[18]));
+assert(times[18] < 2000);
 await js("document.querySelector('#logout').click()");
 await wait("!!document.querySelector('#login')", "logout");
 ws.close();
