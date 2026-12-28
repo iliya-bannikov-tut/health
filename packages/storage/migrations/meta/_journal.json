@@ -57,6 +57,13 @@
 			"when": 1750000000007,
 			"tag": "0007_gmail",
 			"breakpoints": true
+		},
+		{
+			"idx": 8,
+			"version": "7",
+			"when": 1750000000008,
+			"tag": "0008_orders",
+			"breakpoints": true
 		}
 	]
 }

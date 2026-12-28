@@ -33,7 +33,7 @@ db "insert into users(user_id) values ('00000000-0000-4000-8000-000000000001'), 
     insert into profiles(user_id) values ('00000000-0000-4000-8000-000000000001')"
 stack run --rm -T migrate
 stack run --rm -T migrate
-test "$(db 'select count(*) from drizzle.__drizzle_migrations')" -ge 8
+test "$(db 'select count(*) from drizzle.__drizzle_migrations')" -ge 9
 stack run --rm --no-deps -T worker node --input-type=module <tests/rls.mjs
 stack run --rm --no-deps -T worker node --input-type=module <tests/health.mjs
 stack up -d --wait redis
@@ -91,3 +91,4 @@ echo "Persistence and recovery passed"
 node tests/apple-fixture.mjs | stack exec -T api node --input-type=module -e "$(cat tests/import.mjs)"
 node --max-old-space-size=96 tests/apple-memory.mjs
 stack exec -T api node --input-type=module <tests/gmail-web.mjs
+stack exec -T worker node --input-type=module <tests/orders.mjs
