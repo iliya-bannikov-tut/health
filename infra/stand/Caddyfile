@@ -1,0 +1,18 @@
+{$HUB_HOST} {
+	encode gzip
+	header {
+		Strict-Transport-Security "max-age=86400"
+		X-Content-Type-Options nosniff
+		Cache-Control "no-store"
+		-Server
+	}
+	redir / /sources 303
+	@stand path /sources /login /portal.js /icon.svg /manifest.webmanifest /v1/auth/options /v1/auth/verify /v1/auth/enroll /v1/auth/confirm /v1/auth/logout /v1/sources* /v1/settings*
+	handle @stand {
+		request_body {
+			max_size 32KB
+		}
+		reverse_proxy 127.0.0.1:13461
+	}
+	respond 404
+}

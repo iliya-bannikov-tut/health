@@ -25,6 +25,7 @@ verify() {
   curl -fsS "http://$address/" | grep -q 'Personal Health Hub'
   test "$(curl -s -o /dev/null -w '%{http_code}' "http://$address/sources")" = 404
 }
+bash infra/stand/check.sh "$project"
 stack build
 stack up -d --wait postgres
 stack run --rm -T migrate node --input-type=module <tests/upgrade.mjs

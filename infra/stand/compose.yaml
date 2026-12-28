@@ -1,0 +1,95 @@
+name: hub-stand
+x-check: &check
+  interval: 3s
+  timeout: 4s
+  retries: 5
+  start_period: 10s
+x-app: &app
+  mem_limit: 384m
+  cpus: 0.35
+  pids_limit: 80
+  image: ${HUB_IMAGE:?digest required}
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  healthcheck:
+    <<: *check
+    test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/ready').then(r=>process.exit(r.ok?0:1))"]
+x-storage: &storage
+  DB_PASSWORD: ${DB_PASSWORD:?missing DB_PASSWORD}
+  REDIS_PASSWORD: ${REDIS_PASSWORD:?missing REDIS_PASSWORD}
+services:
+  postgres:
+    image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+    mem_limit: 512m
+    cpus: 0.4
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: hub
+      POSTGRES_USER: hub_admin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?missing POSTGRES_PASSWORD}
+      DB_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - db:/var/lib/postgresql/data
+      - ../init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+    networks: [data]
+    healthcheck:
+      <<: *check
+      test: ["CMD-SHELL", "PGPASSWORD=$$DB_PASSWORD psql -h 127.0.0.1 -U hub_app -d hub -c 'select 1' >/dev/null"]
+  redis:
+    mem_limit: 192m
+    cpus: 0.15
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    restart: unless-stopped
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    command: ['sh', '-ec', 'printf "requirepass %s\n" "$$REDISCLI_AUTH" | exec redis-server - --appendonly yes --appendfsync always --maxmemory 96mb --maxmemory-policy noeviction']
+    user: redis
+    volumes: [cache:/data]
+    networks: [data]
+    healthcheck:
+      <<: *check
+      test: ["CMD-SHELL", "redis-cli ping | grep -qx PONG"]
+  migrate:
+    mem_limit: 256m
+    cpus: 0.3
+    image: ${HUB_IMAGE:?digest required}
+    profiles: [tools]
+    tmpfs: ["/tmp:size=2m"]
+    pull_policy: never
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    networks: [data]
+    command: ["node", "packages/storage/migrate.js"]
+    depends_on:
+      postgres: {condition: service_healthy}
+  api:
+    <<: *app
+    ports: ["127.0.0.1:13461:3000"]
+    command: ["node", "apps/api/main.js"]
+    environment:
+      <<: *storage
+      OWNER_PASSKEY: '{"owner":"${WORKER_OWNER_ID:?owner}","origin":"https://${HUB_HOST:?host}","managed":true}'
+    networks: [front, data]
+    depends_on: &stores
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+  worker:
+    <<: *app
+    pull_policy: never
+    command: ["node", "apps/worker/main.js"]
+    environment:
+      <<: *storage
+      WORKER_OWNER_ID: ${WORKER_OWNER_ID:-}
+    networks: [data]
+    depends_on: *stores
+networks:
+  front: {}
+  data: {internal: true}
+volumes:
+  db: {}
+  cache: {}
