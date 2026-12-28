@@ -50,17 +50,34 @@ export function webGoogle(
 		},
 		// Construct a short-lived client for a single owner's worker job.
 		// The Google SDK obtains an access token on demand and refreshes it on expiry.
-		async checkMailbox(encrypted: Buffer, key: Buffer) {
+		async checkMailbox(
+			encrypted: Buffer,
+			key: Buffer,
+			scan?: (get: (path: string) => Promise<unknown>) => Promise<void>,
+		) {
 			const api = client();
 			let replacement: Buffer | undefined;
 			api.on("tokens", (tokens) => {
 				if (tokens.refresh_token) replacement = seal(tokens.refresh_token, key);
 			});
 			api.setCredentials({ refresh_token: unseal(encrypted, key) });
-			await api.request({
-				url: "https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=1&fields=resultSizeEstimate",
-				timeout: 15000,
-			});
+			if (scan)
+				await scan(async (path) => {
+					if (!/^messages(?:\?|\/[\w-]+\?)/.test(path))
+						throw Error("Invalid Gmail path");
+					const res = await api.request({
+						url: `https://gmail.googleapis.com/gmail/v1/users/me/${path}`,
+						timeout: 15000,
+						maxContentLength: 4 * 1024 * 1024,
+						redirect: "error",
+					});
+					return res.data;
+				});
+			else
+				await api.request({
+					url: "https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=1&fields=resultSizeEstimate",
+					timeout: 15000,
+				});
 			return replacement;
 		},
 	};

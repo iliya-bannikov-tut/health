@@ -2,6 +2,7 @@ import { Queue, Worker } from "bullmq";
 import { gmailConfig } from "../../packages/connectors/src/web-oauth.ts";
 import { storageService } from "../../packages/runtime/storage.ts";
 import { gmailStore } from "../../packages/storage/gmail.ts";
+import { scanPage } from "../../packages/storage/mail-scan.ts";
 import { consume, due } from "../../packages/storage/outbox.ts";
 
 const { app, sql } = storageService(true);
@@ -13,8 +14,10 @@ if (owner) {
 		const poll = setInterval(
 			() =>
 				store
-					.poll((encrypted) =>
-						gmail.provider.checkMailbox(encrypted, gmail.key),
+					.poll((encrypted, generation) =>
+						gmail.provider.checkMailbox(encrypted, gmail.key, (get) =>
+							scanPage(sql, owner, generation, get),
+						),
 					)
 					.catch(() => {}),
 			15000,

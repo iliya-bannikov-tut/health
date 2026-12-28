@@ -35,7 +35,7 @@ export function gmailStore(sql: Sql, owner: string) {
 						1
 					);
 				const [row] =
-					await tx`update gmail_grants set flow=null,ciphertext=${ciphertext},generation=gen_random_uuid(),next_poll=now(),failures=0 where flow=${flow} returning generation`;
+					await tx`update gmail_grants set page_token=null,backfill=true,pages=0,last_scan_end=null,flow=null,ciphertext=${ciphertext},generation=gen_random_uuid(),next_poll=now(),failures=0 where flow=${flow} returning generation`;
 				if (!row) return false;
 				await tx`insert into connectors(user_id,type,provider,status,token_ref,scopes)
  values(${owner},'mail','gmail','connected',${row.generation},ARRAY['https://www.googleapis.com/auth/gmail.readonly'])
@@ -45,7 +45,7 @@ export function gmailStore(sql: Sql, owner: string) {
 		},
 		async disconnect() {
 			await run(async (tx) => {
-				await tx`update gmail_grants set flow=null,generation=gen_random_uuid(),ciphertext=null,next_poll=null,failures=0`;
+				await tx`update gmail_grants set page_token=null,flow=null,generation=gen_random_uuid(),ciphertext=null,next_poll=null,failures=0`;
 				await tx`update connectors set status='not_available',token_ref=null,scopes='{}',last_error=null where provider='gmail'`;
 			});
 		},
@@ -84,11 +84,11 @@ export function gmailStore(sql: Sql, owner: string) {
 					: 900;
 				const [updated] =
 					await tx`update gmail_grants set ciphertext=${invalid ? null : replacement || grant.ciphertext},
- next_poll=${invalid ? null : new Date(Date.now() + delay * 1000)},failures=${failure ? grant.failures + 1 : 0}
- where generation=${grant.generation} returning user_id`;
+ next_poll=case when ${!failure} and page_token is not null then now() else ${invalid ? null : new Date(Date.now() + delay * 1000)}::timestamptz end,failures=${failure ? grant.failures + 1 : 0}
+ where generation=${grant.generation} returning user_id,page_token`;
 				if (!updated) return;
 				await tx`update connectors set status=${invalid ? "needs_action" : failure ? "error" : "connected"},
- last_success=case when ${!failure} then now() else last_success end,last_error=${failure},
+ last_success=case when ${!failure && !updated.page_token} then now() else last_success end,last_error=${failure},
  token_ref=${invalid ? null : grant.generation} where provider='gmail'`;
 			});
 			return true;
