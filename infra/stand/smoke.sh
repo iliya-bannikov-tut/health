@@ -9,7 +9,7 @@ export XDG_DATA_HOME="$tmp/data" XDG_CONFIG_HOME="$tmp/config"
 # A test-only observer reports fixed failure stages, never inputs or exceptions.
 docker run --rm --network none --entrypoint cat "$HUB_IMAGE" /hub/apps/api/passkey.js |
   sed '/"\/v1\/auth\/verify"/,/"\/v1\/auth\/logout"/{
-    /const parsed = assertion.safeParse/a\            console.info("challenge and schema", Boolean(expectedChallenge), parsed.success);
+    /const parsed = assertion.safeParse/a\            console.info("challenge and schema", Boolean(expectedChallenge), parsed.success, parsed.success ? "ok" : parsed.error.issues.map(e => [e.path.join("."), e.code]).join(";"));
     /const token = await sessions.create/i\            console.info("signature accepted");
     /const result = await verifyAuthenticationResponse/i\            console.info("identity accepted");
   }' >"$tmp/passkey.js"

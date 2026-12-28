@@ -126,7 +126,6 @@ export function browser() {
 					clientDataJSON: encode(proof.clientDataJSON),
 					authenticatorData: encode(proof.authenticatorData),
 					signature: encode(proof.signature),
-					userHandle: proof.userHandle ? encode(proof.userHandle) : null,
 				},
 			});
 			location.assign("/sources");
