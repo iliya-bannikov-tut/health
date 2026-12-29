@@ -32,7 +32,8 @@ jobs:
               decode = lambda s: base64.b64decode(s, validate=True)
               data = json.loads(decode(os.environ.pop("BUNDLE")))
               host, kind, public = data["pin"].split()
-              assert kind == "ssh-ed25519" and len(decode(public)) == 51
+              if kind != "ssh-ed25519" or len(decode(public)) != 51:
+                  raise ValueError()
               host = str(ipaddress.IPv4Address(host))
               with tempfile.TemporaryDirectory() as folder:
                   key = Path(folder) / "key"
@@ -54,10 +55,10 @@ jobs:
                       return result.stdout
                   if request("id", 64):
                       raise ValueError()
-                  cpu, l1, l5, l15, ram, swap, disk, oom = parse(request("summary", 0))
-                  print(f"CPU {cpu} load {l1}/{l5}/{l15} RAM available {ram} KiB swap free {swap} KiB disk free {disk} MiB OOM {oom}")
-                  if int(oom) or int(ram) < 2097152 or int(disk) < 12288:
+                  cpu, _, _, _, ram, _, disk, oom = parse(request("summary", 0))
+                  if int(cpu) < 2 or int(oom) or int(ram) < 2097152 or int(disk) < 12288:
                       raise ValueError()
+                  print("Restricted checks passed")
 
           if __name__ == "__main__":
               try:
