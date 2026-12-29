@@ -16,11 +16,12 @@ cleanup() {
 trap cleanup EXIT
 export PATH="$tmp/usr/bin:$PATH"
 sudo apt-get update -qq
-(cd "$tmp"; apt-get download age caddy; for file in *.deb; do dpkg-deb -x "$file" .; done)
+(cd "$tmp"; apt-get download age caddy nginx; for file in *.deb; do dpkg-deb -x "$file" .; done)
 stack up --wait -d postgres redis
 stack run --rm -T migrate
 code=$(stack exec -T postgres psql -XqAt -U hub_admin -d hub -v owner="$WORKER_OWNER_ID" <infra/stand/issue.sql)
 stack up --wait -d api worker
+bash infra/stand/test-nginx.sh "$tmp"
 {
   printf '{\n admin off\n skip_install_trust\n auto_https disable_redirects\n}\n'
   sed '1a\    bind 127.0.0.1\n    tls internal' infra/stand/Caddyfile
