@@ -4,7 +4,7 @@ on:
     inputs:
       operation:
         type: choice
-        options: [build, deploy, rollback]
+        options: [build, status, backup, restart, deploy, rollback]
         required: true
       digest:
         description: Approved sha256 digest for deploy or rollback
@@ -50,7 +50,7 @@ jobs:
           jq -er '."containerimage.digest"' "$RUNNER_TEMP/image.json" >> "$GITHUB_STEP_SUMMARY"
   release:
     needs: verify
-    if: inputs.operation == 'deploy' || inputs.operation == 'rollback'
+    if: contains(fromJSON('["status","backup","restart","deploy","rollback"]'), inputs.operation)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: production
@@ -60,28 +60,60 @@ jobs:
           OP: ${{ inputs.operation }}
           DIGEST: ${{ inputs.digest }}
           PREVIOUS: ${{ inputs.previous }}
-          HOST: ${{ vars.VPS_HOST }}
-          PORT: ${{ vars.VPS_PORT }}
-          USERNAME: ${{ vars.VPS_USER }}
-          KEY: ${{ secrets.VPS_SSH_KEY }}
-          PIN: ${{ secrets.VPS_KNOWN_HOSTS }}
+          BUNDLE: ${{ secrets.HEALTH_RELEASE_BUNDLE }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
-          [[ $HOST =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ && $PORT =~ ^[0-9]{1,5}$ && $USERNAME == health-deploy ]]
-          [[ $DIGEST =~ ^sha256:[0-9a-f]{64}$ ]]
-          target=$GITHUB_SHA
-          if [[ $OP == rollback ]]; then
-            [[ $PREVIOUS =~ ^[0-9a-f]{40}$ ]]
-            target=$PREVIOUS
-          fi
+          unset GH_TOKEN
           umask 077
           dir=$(mktemp -d)
-          trap 'rm -f "$dir/key" "$dir/pin"; rmdir "$dir"' EXIT
-          printf '%s\n' "$KEY" >"$dir/key"
-          printf '%s\n' "$PIN" >"$dir/pin"
-          unset KEY PIN GH_TOKEN
-          ssh -F /dev/null -nT -o BatchMode=yes -o IdentitiesOnly=yes -o ClearAllForwardings=yes \
-            -o StrictHostKeyChecking=yes -o UpdateHostKeys=no -o GlobalKnownHostsFile=/dev/null \
-            -o UserKnownHostsFile="$dir/pin" -p "$PORT" -i "$dir/key" "$USERNAME@$HOST" "$OP $target $DIGEST"
+          trap 'rm -f "$dir/key" "$dir/pin" "$dir/out"; rmdir "$dir"' EXIT
+          HOST=$(python3 - "$dir" <<'PY'
+          import base64, ipaddress, json, os, pathlib, sys
+          try:
+              data = json.loads(base64.b64decode(os.environ["BUNDLE"], validate=True))
+              host, kind, public = data["pin"].split()
+              address = str(ipaddress.IPv4Address(host))
+              if kind != "ssh-ed25519" or len(base64.b64decode(public, validate=True)) != 51:
+                  raise ValueError()
+              folder = pathlib.Path(sys.argv[1])
+              (folder / "pin").write_text(f"{address} {kind} {public}\n")
+              (folder / "key").write_bytes(base64.b64decode(data["key"], validate=True))
+              print(address)
+          except Exception:
+              raise SystemExit("Invalid release configuration")
+          PY
+          )
+          unset BUNDLE
+          request=$OP
+          case "$OP" in
+            status|backup|restart) [[ -z $DIGEST && -z $PREVIOUS ]] ;;
+            deploy|rollback)
+              [[ $DIGEST =~ ^sha256:[a-f0-9]{64}$ ]]
+              target=$GITHUB_SHA
+              if [[ $OP == rollback ]]; then
+                [[ $PREVIOUS =~ ^[a-f0-9]{40}$ ]]
+                target=$PREVIOUS
+              else
+                [[ -z $PREVIOUS ]]
+              fi
+              request="$OP $target $DIGEST" ;;
+            *) exit 64 ;;
+          esac
+          remote() {
+            timeout 780 ssh -F /dev/null -nT -o BatchMode=yes -o IdentitiesOnly=yes \
+              -o ClearAllForwardings=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=yes \
+              -o UpdateHostKeys=no -o GlobalKnownHostsFile=/dev/null \
+              -o UserKnownHostsFile="$dir/pin" -i "$dir/key" "health-deploy@$HOST" "$1" \
+              >"$dir/out" 2>/dev/null
+          }
+          rc=0
+          remote id || rc=$?
+          [[ $rc == 64 && ! -s $dir/out ]]
+          remote "$request"
+          case "$OP" in
+            status) grep -Ex 'pending|ready|uninitialized' "$dir/out" ;;
+            backup|restart) grep -Fx "$OP ok" "$dir/out" ;;
+            *) grep -Fx "healthy $target" "$dir/out" ;;
+          esac

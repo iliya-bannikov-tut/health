@@ -21,8 +21,10 @@ docker() {
   case "$1" in
     info) case "$*" in *Cgroup*) echo 2:systemd;; *SecurityOptions*) echo "${mode:-name=rootless}";; *) echo "$PWD";; esac;;
     image) if [[ $* == *"$other" ]]; then echo "$new"; else echo "${priorLabel:-$priorSha}"; fi;;
+    inspect) echo healthy;;
     compose)
       case "$*" in
+        *'ps -q '*) printf 'e%.0s' {1..64};;
         *pg_database_size*) echo 2;;
         *'select 1'*) echo 1;;
       esac;;
@@ -69,4 +71,22 @@ echo "$(($(date +%s)+600)) rollback $old $digest from $new $other compatible" >a
 bash test.sh <<<"rollback $old $digest"
 test "$(cat state/current)" = "$old $digest"
 if grep -q 'run .*migrate' events; then exit 1; fi
+for cmd in 'status extra' 'restart postgres' 'backup;id' 'id' ''; do
+  code=0
+  SSH_ORIGINAL_COMMAND="$cmd" bash "$base/infra/stand/forced.sh" || code=$?
+  test "$code" = 64
+done
+: >events
+test "$(bash test.sh <<<status)" = ready
+mkdir -p infra/stand
+echo 'echo copied >>events' >infra/stand/backup.sh
+test "$(bash test.sh <<<backup)" = 'backup ok'
+grep -qx copied events
+test "$(bash test.sh <<<restart)" = 'restart ok'
+grep -q 'restart --no-deps api worker' events
+if grep -Eq 'stop |migrate|restart .*postgres' events; then exit 1; fi
+if mode=rootful bash test.sh <<<restart; then exit 1; fi
+mv state/current state/held
+test "$(bash test.sh <<<status)" = uninitialized
+if bash test.sh <<<backup; then exit 1; fi
 echo 'Isolation, missing image, backup failure, HTTP failure and explicit rollback passed'

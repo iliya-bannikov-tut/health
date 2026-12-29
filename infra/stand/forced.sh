@@ -1,5 +1,9 @@
-#!/bin/sh
+#!/bin/bash
 set -eu
-[ -n "${SSH_ORIGINAL_COMMAND:-}" ]
-[ "$(printf %s "$SSH_ORIGINAL_COMMAND" | wc -l)" -eq 0 ]
-printf '%s\n' "$SSH_ORIGINAL_COMMAND" | sudo -n -u health-runtime -- /usr/local/libexec/health-release
+export PATH=/usr/bin:/bin LC_ALL=C
+cmd=${SSH_ORIGINAL_COMMAND:-}
+case "$cmd" in
+  status|backup|restart) ;;
+  *) [[ $cmd =~ ^(deploy|rollback)\ [a-f0-9]{40}\ sha256:[a-f0-9]{64}$ ]] || exit 64 ;;
+esac
+printf '%s\n' "$cmd" | sudo -n -u health-runtime -- /usr/local/libexec/health-release

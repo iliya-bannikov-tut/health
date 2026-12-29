@@ -4,6 +4,44 @@ set -euo pipefail
 umask 077
 [[ $# == 0 ]] || exit 64
 IFS= read -r request || exit 64
+case "$request" in
+status|backup|restart)
+  cd /opt/personal-health-hub
+  state=/var/lib/health-releases
+  exec 9>"$state/lock"
+  flock -n 9 || exit 75
+  if [[ ! -f $state/current ]]; then
+    [[ $request == status ]] || exit 69
+    echo uninitialized
+    exit 0
+  fi
+  current=$(cat "$state/current")
+  [[ $current =~ ^[a-f0-9]{40}\ sha256:[a-f0-9]{64}$ ]] || exit 65
+  export HUB_IMAGE="ghcr.io/iliya-bannikov-tut/health@${current#* }"
+  [[ $(docker info --format '{{.CgroupVersion}}:{{.CgroupDriver}}') == 2:systemd ]]
+  docker info --format '{{range .SecurityOptions}}{{println .}}{{end}}' | grep -Fx 'name=rootless' >/dev/null
+  service() { docker compose -p hub-stand -f infra/stand/compose.yaml --env-file /etc/health/runtime.env "$@"; }
+  if [[ $request == backup ]]; then
+    bash infra/stand/backup.sh >/dev/null
+    echo 'backup ok'
+  else
+    if [[ $request == restart ]]; then
+      service restart --no-deps api worker >/dev/null
+    fi
+    for name in api worker; do
+      cid=$(service ps -q "$name")
+      [[ $cid =~ ^[a-f0-9]{64}$ ]] || exit 69
+      for _ in {1..30}; do
+        [[ $(docker inspect --format '{{.State.Health.Status}}' "$cid") == healthy ]] && break
+        sleep 2
+      done
+      [[ $(docker inspect --format '{{.State.Health.Status}}' "$cid") == healthy ]] || exit 69
+    done
+    curl -fsS --max-time 5 http://127.0.0.1:13461/ready | grep -q '"ok"'
+    if [[ $request == status ]]; then echo ready; else echo 'restart ok'; fi
+  fi
+  exit 0 ;;
+esac
 [[ $request =~ ^(deploy|rollback)\ ([a-f0-9]{40})\ (sha256:[a-f0-9]{64})$ ]] || exit 64
 action=${BASH_REMATCH[1]}
 sha=${BASH_REMATCH[2]}
