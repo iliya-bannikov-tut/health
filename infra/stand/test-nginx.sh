@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Isolated, unprivileged instance on the synthetic Actions runner.
 set -euo pipefail
+trap 'echo "Nginx probe failed at line $LINENO" >&2' ERR
 [[ $GITHUB_ACTIONS == true && $1 == /tmp/* ]]
 dir="$1/health-nginx"
 mkdir -m 700 "$dir"
@@ -11,8 +12,8 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 \
   echo 'pid nginx.pid; error_log stderr; events {} http {'
   echo 'access_log off; client_body_temp_path body; proxy_temp_path proxy;'
   echo 'fastcgi_temp_path fastcgi; scgi_temp_path scgi; uwsgi_temp_path uwsgi;'
-  echo 'server { listen 127.0.0.1:18443 ssl default_server; ssl_reject_handshake on; return 421; }'
-  sed -e 's/listen 443 ssl/listen 127.0.0.1:18443 ssl/' \
+  echo 'server { listen 127.0.0.1:19443 ssl default_server; ssl_reject_handshake on; return 421; }'
+  sed -e 's/listen 443 ssl/listen 127.0.0.1:19443 ssl/' \
       -e 's/listen 80;/listen 127.0.0.1:18080;/' \
       -e "s|/etc/letsencrypt/live/hub.example.org|$dir|g" infra/stand/nginx.conf
   echo '}'
@@ -23,8 +24,8 @@ nginx_bin="$1/usr/sbin/nginx"
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
 probe() {
-  curl --noproxy '*' --max-time 5 --resolve hub.example.org:18443:127.0.0.1 \
-    --cacert "$dir/fullchain.pem" -sS "https://hub.example.org:18443/$1" "${@:2}"
+  curl --noproxy '*' --max-time 5 --resolve hub.example.org:19443:127.0.0.1 \
+    --cacert "$dir/fullchain.pem" -sS "https://hub.example.org:19443/$1" "${@:2}"
 }
 probe login --retry 3 --retry-connrefused -f -D "$dir/headers" | grep -q 'id="login"'
 grep -qi '^Cache-Control: no-store' "$dir/headers"
