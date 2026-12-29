@@ -5,6 +5,10 @@ trap 'echo "Nginx probe failed at line $LINENO" >&2' ERR
 [[ $GITHUB_ACTIONS == true && $1 == /tmp/* ]]
 dir="$1/health-nginx"
 mkdir -m 700 "$dir"
+python3 -B infra/stand/test-prepare.py
+python3 -B infra/stand/prepare.py hub.example.org "$dir/staged"
+cmp "$dir/staged/https.conf" infra/stand/nginx.conf
+echo 'Private staging and refusal to overwrite credentials passed'
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 \
   -subj /CN=hub.example.org -addext subjectAltName=DNS:hub.example.org \
   -keyout "$dir/privkey.pem" -out "$dir/fullchain.pem" 2>/dev/null
@@ -19,6 +23,14 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 \
   echo '}'
 } >"$dir/test.conf"
 nginx_bin="$1/usr/sbin/nginx"
+{
+  echo 'pid nginx.pid; error_log stderr; events {} http {'
+  echo 'access_log off; client_body_temp_path body; proxy_temp_path proxy;'
+  echo 'fastcgi_temp_path fastcgi; scgi_temp_path scgi; uwsgi_temp_path uwsgi;'
+  sed 's/listen 80;/listen 127.0.0.1:18080;/' "$dir/staged/acme.conf"
+  echo '}'
+} >"$dir/http.conf"
+"$nginx_bin" -e stderr -p "$dir/" -c http.conf -t
 "$nginx_bin" -e stderr -p "$dir/" -c test.conf -t
 "$nginx_bin" -e stderr -p "$dir/" -c test.conf -g 'daemon off;' &
 pid=$!
