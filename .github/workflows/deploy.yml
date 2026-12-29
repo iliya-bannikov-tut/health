@@ -17,20 +17,28 @@ concurrency:
   group: health-production
   cancel-in-progress: false
 jobs:
-  verify:
+  stand-preflight:
     if: github.ref == 'refs/heads/main' && github.repository == 'iliya-bannikov-tut/health'
     runs-on: ubuntu-24.04
     permissions: {contents: read, actions: read}
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
+          OP: ${{ inputs.operation }}
         run: |
           set -euo pipefail
-          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          # Begin branch guard
+          branch=$(gh api "repos/$GITHUB_REPOSITORY/branches/main")
+          jq -e --arg sha "$GITHUB_SHA" '.name=="main" and .commit.sha==$sha' <<<"$branch" >/dev/null
+          if [[ $OP != build ]]; then
+            [[ ${GITHUB_REF_PROTECTED:-} == true ]]
+            jq -e '.protected == true and (.protection.required_status_checks.contexts | index("verify") != null)' <<<"$branch" >/dev/null
+          fi
+          # End branch guard
           gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=push&branch=main&head_sha=$GITHUB_SHA" |
             jq -e --arg sha "$GITHUB_SHA" '.workflow_runs[0] | .head_sha==$sha and .conclusion=="success"'
   build:
-    needs: verify
+    needs: stand-preflight
     if: inputs.operation == 'build'
     runs-on: ubuntu-24.04
     permissions: {contents: read, packages: write}
@@ -49,7 +57,7 @@ jobs:
             --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "ghcr.io/$GITHUB_REPOSITORY:$GITHUB_SHA" .
           jq -er '."containerimage.digest"' "$RUNNER_TEMP/image.json" >> "$GITHUB_STEP_SUMMARY"
   release:
-    needs: verify
+    needs: stand-preflight
     if: contains(fromJSON('["status","backup","restart","deploy","rollback"]'), inputs.operation)
     runs-on: ubuntu-24.04
     timeout-minutes: 15

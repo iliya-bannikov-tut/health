@@ -90,3 +90,22 @@ mv state/current state/held
 test "$(bash test.sh <<<status)" = uninitialized
 if bash test.sh <<<backup; then exit 1; fi
 echo 'Isolation, missing image, backup failure, HTTP failure and explicit rollback passed'
+
+# Exercise the exact preflight before the job can acquire production secrets.
+sed -n '/# Begin branch guard/,/# End branch guard/p' "$base/.github/workflows/deploy.yml" >guard.sh
+grep -q GITHUB_REF_PROTECTED guard.sh
+export GITHUB_SHA=$new GITHUB_REPOSITORY=example/test
+gh() { printf '%s\n' "$fixture"; }
+export -f gh
+export fixture="{\"name\":\"main\",\"commit\":{\"sha\":\"$new\"},\"protected\":true,\"protection\":{\"required_status_checks\":{\"contexts\":[\"verify\"]}}}"
+export OP=status GITHUB_REF_PROTECTED=true
+bash -eu guard.sh
+if GITHUB_REF_PROTECTED=false bash -eu guard.sh; then exit 1; fi
+if GITHUB_SHA=$old bash -eu guard.sh; then exit 1; fi
+if fixture=${fixture/verify/other} bash -eu guard.sh; then exit 1; fi
+fixture=${fixture/true/false}
+for OP in deploy rollback status restart backup; do
+  if bash -eu guard.sh; then exit 1; fi
+done
+OP=build GITHUB_REF_PROTECTED=false bash -eu guard.sh
+echo 'Branch guard passed'
