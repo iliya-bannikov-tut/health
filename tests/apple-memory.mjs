@@ -22,11 +22,16 @@ function* generate() {
 	yield "</HealthData>";
 }
 const zip = new ZipFile();
-zip.addReadStream(Readable.from(generate()), "export.xml", {
+const records = Readable.from(generate(), {
+	objectMode: false,
+	highWaterMark: 16384,
+});
+zip.addReadStream(records, "export.xml", {
 	compressionLevel: 1,
 });
 zip.end();
 const compressed = await buffer(zip.outputStream);
+console.log({ generatedPeakMiB: process.resourceUsage().maxRSS / 1024 });
 await parseApple(
 	await fromBufferPromise(compressed, { autoClose: false }),
 	async (rows) => {

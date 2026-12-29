@@ -81,7 +81,7 @@ export async function parseApple(
 		parser.on("error", invalid);
 		const stream = await zip.openReadStreamPromise(entry);
 		for await (const data of stream) {
-			const chunk = Buffer.from(data);
+			const chunk = Buffer.isBuffer(data) ? data : Buffer.from(data);
 			bytes += chunk.length;
 			if (bytes > maxXML || bytes > entry.uncompressedSize) invalid();
 			crc = crc32(chunk, crc);
