@@ -16,7 +16,7 @@ cleanup() {
 trap cleanup EXIT
 export PATH="$tmp/usr/bin:$PATH"
 sudo apt-get update -qq
-(cd "$tmp"; apt-get download age caddy nginx; for file in *.deb; do dpkg-deb -x "$file" .; done)
+(cd "$tmp"; apt-get download age caddy nginx rclone; for file in *.deb; do dpkg-deb -x "$file" .; done)
 stack up --wait -d postgres redis
 stack run --rm -T migrate
 code=$(stack exec -T postgres psql -XqAt -U hub_admin -d hub -v owner="$WORKER_OWNER_ID" <infra/stand/issue.sql)
@@ -77,3 +77,49 @@ echo 'Encrypted backup restored into a distinct DB'
 stack exec -T postgres psql -X -U hub_admin -d hub_restore -v ON_ERROR_STOP=1 <infra/stand/sanitize.sql
 test "$(stack exec -T postgres psql -U hub_admin -d hub_restore -Atc 'select count(*) from owner_keys where credential is not null or ticket is not null')" = 0
 echo 'Restored database requires fresh owner verification'
+
+# Rehearse production scripts on this disposable Compose project only.
+# A local rclone destination exercises transfer and read-back, not remote retention.
+mkdir -m 700 "$tmp/out" "$tmp/vault" "$tmp/recovery"
+export RCLONE_CONFIG="$tmp/rclone.conf"
+touch "$RCLONE_CONFIG"
+sed -e "s|/opt/personal-health-hub|$PWD|g;s|/var/backups/health|$tmp/out|g" \
+    -e "s|/etc/health/recipients|$tmp/public|g;s|/etc/health/runtime.env|.env.example|g" \
+    -e "s|-p hub-stand |-p $project |g;s|health-vault:hub/|$tmp/vault/|g" \
+    infra/stand/backup.sh >"$tmp/backup.sh"
+if grep -Eq 'health-vault:|/etc/health/|/var/backups/health|-p hub-stand ' "$tmp/backup.sh"; then exit 1; fi
+bash "$tmp/backup.sh"
+archives=("$tmp"/vault/*.dump.age)
+test "${#archives[@]}" = 1
+name=$(basename "${archives[0]}")
+test -s "$tmp/vault/$name"
+cmp "$tmp/out/$name" "$tmp/vault/$name"
+cmp "$tmp/out/$name.sha256" "$tmp/vault/$name.sha256"
+test "$(stat -c %a "$tmp/out/$name")" = 600
+echo 'Backup upload and read-back with local rclone passed'
+
+stack exec -T postgres psql -U hub_admin -d hub -v ON_ERROR_STOP=1 \
+  -c 'ALTER DATABASE hub_restore RENAME TO hub_restore_control'
+cid=$(stack ps -q postgres)
+[[ $cid =~ ^[a-f0-9]{64}$ ]]
+# Run PostgreSQL tools inside the test container, using its Unix socket.
+sed -e "s|/etc/health/isolated-restore|$tmp/recovery/marker|g;s|/run/health-restore/identity|$tmp/key|g" \
+    -e "s|pg_restore --|docker exec -i $cid pg_restore -U hub_admin --|g" \
+    -e "s|^createdb |docker exec $cid createdb -U hub_admin |" \
+    -e "s|^psql |docker exec -i $cid psql -U hub_admin |;s| -f .*sanitize.sql.*| < $PWD/infra/stand/sanitize.sql|" \
+    infra/stand/restore.sh >"$tmp/recovery/restore.sh"
+(
+  cd "$tmp/recovery"
+  cp "$tmp/vault/$name.sha256" .
+  head -c 128 "$tmp/vault/$name" >"$name"
+  touch marker
+  if bash restore.sh "$name" >/dev/null 2>&1; then exit 1; fi
+  sha256sum "$name" >"$name.sha256"
+  if bash restore.sh "$name" >/dev/null 2>&1; then exit 1; fi
+  test "$(docker exec "$cid" psql -U hub_admin -d hub -Atc "select count(*) from pg_database where datname='hub_restore'")" = 0
+  cp "$tmp/vault/$name" "$tmp/vault/$name.sha256" .
+  bash restore.sh "$name"
+)
+test "$(stack exec -T postgres psql -U hub_admin -d hub_restore -Atc 'select count(*) from owner_keys where credential is null and ticket is null')" = 1
+test "$(stack exec -T postgres psql -U hub_admin -d hub -Atc 'select count(*) from owner_keys where credential is not null')" = 1
+echo 'Recovery script rejected damaged archives and sanitized a separate database'
