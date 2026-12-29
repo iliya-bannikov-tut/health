@@ -7,6 +7,7 @@ ConditionPathExists=/var/lib/health-releases/current
 [Service]
 Type=oneshot
 UMask=0077
+Environment=PATH=/opt/personal-health-hub/bin:/usr/bin:/bin
 Environment=DOCKER_HOST=unix://%t/docker.sock
 WorkingDirectory=/opt/personal-health-hub
 ExecStart=/usr/bin/flock -w 600 /var/lib/health-releases/lock /bin/bash infra/stand/scheduled.sh

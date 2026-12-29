@@ -5,6 +5,8 @@ trap 'echo "Nginx probe failed at line $LINENO" >&2' ERR
 [[ $GITHUB_ACTIONS == true && $1 == /tmp/* ]]
 dir="$1/health-nginx"
 mkdir -m 700 "$dir"
+bash -n infra/stand/bootstrap.sh
+if bash infra/stand/bootstrap.sh invalid; then exit 1; fi
 python3 -B infra/stand/test-prepare.py
 python3 -B infra/stand/prepare.py hub.example.org "$dir/staged"
 cmp "$dir/staged/https.conf" infra/stand/nginx.conf
