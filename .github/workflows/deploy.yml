@@ -62,7 +62,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: production
-    permissions: {contents: read}
+    permissions: {contents: read, packages: read}
     steps:
       - env:
           OP: ${{ inputs.operation }}
@@ -73,6 +73,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          registry_token=$GH_TOKEN
           unset GH_TOKEN
           umask 077
           dir=$(mktemp -d)
@@ -110,16 +111,21 @@ jobs:
             *) exit 64 ;;
           esac
           remote() {
-            timeout 780 ssh -F /dev/null -nT -o BatchMode=yes -o IdentitiesOnly=yes \
+            timeout 780 ssh -F /dev/null -T -o BatchMode=yes -o IdentitiesOnly=yes \
               -o ClearAllForwardings=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=yes \
               -o UpdateHostKeys=no -o GlobalKnownHostsFile=/dev/null \
               -o UserKnownHostsFile="$dir/pin" -i "$dir/key" "health-deploy@$HOST" "$1" \
               >"$dir/out" 2>/dev/null
           }
           rc=0
-          remote id || rc=$?
+          remote id </dev/null || rc=$?
           [[ $rc == 64 && ! -s $dir/out ]]
-          remote "$request"
+          if [[ $OP == deploy ]]; then
+            printf '%s\n' "$registry_token" | remote "$request"
+          else
+            remote "$request" </dev/null
+          fi
+          unset registry_token
           case "$OP" in
             status) grep -Ex 'pending|ready|uninitialized' "$dir/out" ;;
             backup|restart) grep -Fx "$OP ok" "$dir/out" ;;

@@ -55,8 +55,22 @@ if [[ -f $state/current ]]; then
   old=$(cat "$state/current")
   [[ $old =~ ^[a-f0-9]{40}\ sha256:[a-f0-9]{64}$ ]]
 fi
-# Approval covers the exact transition and backwards compatibility.
+# Operator opt-in delegates compatible transitions to the protected production job.
+policy=/etc/health/production-policy
+delegated() {
+  [[ -f $policy && ! -L $policy && $(stat -c '%u:%a' "$policy") == 0:640 &&
+     $(cat "$policy") == protected-main-v1 ]]
+}
+via_ci=0
+if delegated; then
+  via_ci=1
+  if [[ $action == deploy ]]; then
+    IFS= read -r -t 15 -n 4096 credential || exit 64
+    [[ $credential =~ ^[A-Za-z0-9_.-]{20,4095}$ ]] || exit 64
+  fi
+fi
 approval() {
+  if (( via_ci )); then delegated; return; fi
   read -r until approved </etc/health/approval || return 1
   [[ $until =~ ^[0-9]{10}$ && $approved == "$request from $old compatible" ]] || return 1
   now=$(date +%s)
@@ -94,7 +108,19 @@ ready() {
   curl -fsS --max-time 5 http://127.0.0.1:13461/ready | grep -q '"ok"' || return 1
   curl -fsS --max-time 10 "https://$(cat /etc/health/hostname)/login" | grep -q 'id="login"' || return 1
 }
-docker pull "$HUB_IMAGE"
+if (( via_ci )); then
+  if [[ $action == deploy ]]; then
+    (
+      auth=$(mktemp -d "$XDG_RUNTIME_DIR/hub-auth.XXXXXXXX")
+      trap 'rm -f -- "$auth/config.json"; rmdir "$auth"' EXIT
+      printf '%s' "$credential" | docker --config "$auth" login ghcr.io -u iliya-bannikov-tut --password-stdin >/dev/null
+      docker --config "$auth" pull "$HUB_IMAGE" >/dev/null
+    )
+    unset credential
+  fi
+else
+  docker pull "$HUB_IMAGE"
+fi
 [[ $(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$HUB_IMAGE") == "$sha" ]]
 approval
 if [[ $old == none ]]; then

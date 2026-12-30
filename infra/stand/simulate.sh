@@ -19,6 +19,7 @@ echo "$(($(date +%s)+600)) deploy $new $other from $old $digest compatible" >app
 docker() {
   echo "$*" >>events
   case "$1" in
+    --config) if [[ $3 == login ]]; then cat >/dev/null; fi;;
     info) case "$*" in *Cgroup*) echo 2:systemd;; *SecurityOptions*) echo "${mode:-name=rootless}";; *) echo "$PWD";; esac;;
     image) if [[ $* == *"$other" ]]; then echo "$new"; else echo "${priorLabel:-$priorSha}"; fi;;
     inspect) echo healthy;;
@@ -90,6 +91,25 @@ mv state/current state/held
 test "$(bash test.sh <<<status)" = uninitialized
 if bash test.sh <<<backup; then exit 1; fi
 echo 'Isolation, missing image, backup failure, HTTP failure and explicit rollback passed'
+
+# Simulate the protected path without a host approval or persistent auth.
+mv state/held state/current
+mv approval legacy
+echo protected-main-v1 >production-policy
+chmod 640 production-policy
+sed -i "s/== 0:640/== $(id -u):640/" test.sh
+export XDG_RUNTIME_DIR="$dir"
+if bash test.sh <<<"deploy $new $other"; then exit 1; fi
+if bash test.sh <<<"deploy $new $other"$'\ninvalid'; then exit 1; fi
+: >events
+printf 'deploy %s %s\n%s\n' "$new" "$other" synthetic-registry-value | bash test.sh
+grep -q -- '--config .* pull ghcr.io/' events
+if grep -q 'synthetic-registry-value' events; then exit 1; fi
+test -z "$(find . -name 'hub-auth.*' -print -quit)"
+: >events
+bash test.sh <<<"rollback $old $digest"
+if grep -q 'pull ' events; then exit 1; fi
+echo 'Protected deployment and local rollback passed'
 
 # Exercise the exact preflight before the job can acquire production secrets.
 sed -n '/# Begin branch guard/,/# End branch guard/p' "$base/.github/workflows/deploy.yml" >guard.sh
