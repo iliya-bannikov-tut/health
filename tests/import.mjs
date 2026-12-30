@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { buffer } from "node:stream/consumers";
-import { installOwner } from "./apps/api/passkey.js";
+import { installOwner } from "./apps/api/owner.js";
 import { storageService } from "./packages/runtime/storage.js";
 import { consume } from "./packages/storage/outbox.js";
 import { withOwner } from "./packages/storage/owner.js";
@@ -13,16 +12,10 @@ const owner = "00000000-0000-4000-8000-000000000001";
 const sessions = ownerSessions(sql, owner);
 const host = "hub.example.org",
 	origin = `https://${host}`;
-installOwner(
-	app,
-	{ origin, owner, credential: "fixture", publicKey: "fixture" },
-	redis,
-	sessions,
-	sql,
-);
+installOwner(app, { origin, owner, managed: true }, redis, sessions, sql);
 try {
 	if (redis.status !== "ready") await once(redis, "ready");
-	const session = await sessions.create(randomUUID(), 0);
+	const session = await sessions.create();
 	const cookies = { "__Host-hub": session };
 	const payload = await buffer(process.stdin);
 	const send = (data, auth = cookies) =>

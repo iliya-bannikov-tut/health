@@ -1,14 +1,7 @@
 import assert from "node:assert/strict";
-import {
-	createHash,
-	generateKeyPairSync,
-	randomBytes,
-	randomUUID,
-	sign,
-} from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { isoCBOR } from "@simplewebauthn/server/helpers";
-import { configSchema, installOwner } from "./apps/api/passkey.js";
+import { configSchema, installOwner } from "./apps/api/owner.js";
 import { storageService } from "./packages/runtime/storage.js";
 import { withOwner } from "./packages/storage/owner.js";
 import { ownerSessions } from "./packages/storage/sessions.js";
@@ -16,26 +9,7 @@ import { ownerSessions } from "./packages/storage/sessions.js";
 const owner = "00000000-0000-4000-8000-000000000001";
 const host = "hub.example.org";
 const origin = `https://${host}`;
-const credential = randomBytes(32).toString("base64url");
-const { privateKey, publicKey } = generateKeyPairSync("ec", {
-	namedCurve: "prime256v1",
-});
-const { x, y } = publicKey.export({ format: "jwk" });
-const cose = isoCBOR.encode(
-	new Map([
-		[1, 2],
-		[3, -7],
-		[-1, 1],
-		[-2, Buffer.from(x, "base64url")],
-		[-3, Buffer.from(y, "base64url")],
-	]),
-);
-const config = configSchema.parse({
-	owner,
-	origin,
-	credential,
-	publicKey: Buffer.from(cose).toString("base64url"),
-});
+const config = configSchema.parse({ owner, origin, managed: true });
 const { app, sql, redis } = storageService();
 const sessions = ownerSessions(sql, owner);
 installOwner(app, config, redis, sessions, sql);
@@ -48,54 +22,35 @@ const post = (action, cookies = {}, payload, headers = {}) =>
 		payload,
 	});
 const hash = (data) => createHash("sha256").update(data).digest();
-async function attempt(count, flags = 5) {
-	const options = await post("options");
-	assert.equal(options.statusCode, 200);
-	const cookies = { "__Host-challenge": options.cookies[0].value };
-	const client = Buffer.from(
-		JSON.stringify({
-			challenge: options.json().challenge,
-			type: "webauthn.get",
-			origin,
-		}),
-	);
-	const auth = Buffer.concat([
-		hash(host),
-		Buffer.from([flags]),
-		Buffer.alloc(4),
-	]);
-	auth.writeUInt32BE(count, 33);
-	const signature = sign(
-		"sha256",
-		Buffer.concat([auth, hash(client)]),
-		privateKey,
-	);
-	const payload = {
-		type: "public-key",
-		id: credential,
-		rawId: credential,
-		clientExtensionResults: {},
-		response: {
-			clientDataJSON: client.toString("base64url"),
-			authenticatorData: auth.toString("base64url"),
-			signature: signature.toString("base64url"),
-		},
-	};
-	return () => post("verify", cookies, payload);
-}
 try {
 	if (redis.status !== "ready") await once(redis, "ready");
-	const denied = await post("options", {}, undefined, {
+	const password = randomUUID();
+	const legacy = await sessions.create();
+	const previous = { "__Host-hub": legacy };
+	const page = await app.inject({
+		url: "/sources",
+		headers: { host },
+		cookies: previous,
+	});
+	assert.match(page.body, /Установите пароль/);
+	assert.equal((await post("enroll", {}, { password })).statusCode, 401);
+	const migrate = () => post("enroll", previous, { password });
+	assert.equal((await migrate()).statusCode, 204);
+	assert.equal(await sessions.isOwnerSession(legacy), false);
+	assert.equal((await migrate()).statusCode, 401);
+	const login = () => post("verify", {}, { password });
+	const denied = await post("verify", {}, undefined, {
 		origin: "https://other.example.org",
 	});
 	assert.equal(denied.statusCode, 403);
 	assert.equal(denied.headers["access-control-allow-origin"], undefined);
-	assert.equal((await (await attempt(1, 1))()).statusCode, 401);
-	const missing = await post("options", {}, undefined, {
+	const invalid = await post("verify", {}, { password: randomUUID() });
+	assert.equal(invalid.statusCode, 401);
+	assert.equal(invalid.cookies.length, 0);
+	const missing = await post("verify", {}, undefined, {
 		host: "malformed.example.org",
 	});
 	assert.equal(missing.statusCode, 403);
-	const login = await attempt(1);
 	const verified = await login();
 	assert.equal(verified.statusCode, 204);
 	const cookie = verified.cookies.find((c) => c.name === "__Host-hub");
@@ -105,8 +60,14 @@ try {
 			cookie.sameSite === "Strict" &&
 			cookie.path === "/",
 	);
-	assert.equal((await login()).statusCode, 401);
-	assert.equal((await (await attempt(1))()).statusCode, 401);
+	const overwrite = await post(
+		"enroll",
+		{ "__Host-hub": cookie.value },
+		{
+			password: randomUUID(),
+		},
+	);
+	assert.equal(overwrite.statusCode, 401);
 	const session = { "__Host-hub": cookie.value };
 	assert.ok(await sessions.isOwnerSession(cookie.value));
 	const catalog = await app.inject({
@@ -154,13 +115,15 @@ try {
 	assert.equal(await check(expired), null);
 	assert.equal((await post("logout", session)).statusCode, 204);
 	assert.equal((await rotate()).statusCode, 401);
-	const expiring = await sessions.create(credential, 2);
+	const expiring = await sessions.create();
 	await withOwner(sql, owner, async (tx) => {
 		await tx`delete from owner_sessions`;
 		await tx`insert into owner_sessions(user_id,digest,expires_at) values(${owner},${hash(expiring)},now()-interval '1 second')`;
 	});
 	assert.equal(await sessions.isOwnerSession(expiring), false);
-	console.log("Passkey, origin, replay, session and device checks passed");
+	console.log(
+		"Password migration, origin, replay, session and device checks passed",
+	);
 } finally {
 	await app.close();
 }

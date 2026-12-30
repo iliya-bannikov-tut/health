@@ -1,4 +1,4 @@
-// Ephemeral CI browser, virtual platform credential, no screenshots or personal data.
+// Ephemeral CI browser, synthetic password, no screenshots or personal data.
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
@@ -47,20 +47,18 @@ async function widths() {
   }
 }
 await send("Network.enable");
-await send("WebAuthn.enable");
-await send("WebAuthn.addVirtualAuthenticator", { options:{
-  protocol:"ctap2",transport:"internal",hasResidentKey:true,
-  hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true
-}});
 await send("Page.navigate",{url:"https://hub.example.org:19443/sources"});
 await wait("!!document.querySelector('#login') && document.readyState==='complete'", "login");
 await js("document.querySelector('details').open=true");
 await widths();
 assert.match(process.env.TEST_CODE,/^[0-9a-f]{64}$/);
-await js("document.querySelector('#ticket').value=" + JSON.stringify(process.env.TEST_CODE) + ";document.querySelector('#register').click()");
-await wait("document.querySelector('#result')?.textContent.includes('Ключ создан')", "enrollment");
-await delay(500);
-await js("document.querySelector('#login').click()");
+const password = JSON.stringify(crypto.randomUUID());
+await js(`document.querySelector('#ticket').value=${JSON.stringify(process.env.TEST_CODE)};
+document.querySelector('#new-password').value=${password};
+document.querySelector('#repeat').value=${password};
+document.querySelector('#register').click()`);
+await wait("document.querySelector('#notice')?.textContent.includes('Пароль сохранён')", "enrollment");
+await js(`document.querySelector('#password').value=${password};document.querySelector('#login').click()`);
 await wait("!!document.querySelector('#logout')", "signed session");
 await widths();
 const times = await js(`(async () => {
@@ -79,4 +77,4 @@ assert(times[18] < 2000);
 await js("document.querySelector('#logout').click()");
 await wait("!!document.querySelector('#login')", "logout");
 ws.close();
-console.log("HTTPS registration, signed login, private dashboard and logout at 360/390/1280 passed");
+console.log("HTTPS registration, password login, private dashboard and logout at 360/390/1280 passed");

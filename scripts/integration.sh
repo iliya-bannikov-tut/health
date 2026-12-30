@@ -42,6 +42,8 @@ stack run --rm --no-deps -T worker node --input-type=module <tests/rls.mjs
 stack run --rm --no-deps -T worker node --input-type=module <tests/health.mjs
 stack run --rm --no-deps -T worker node --input-type=module <tests/daily.mjs
 stack up -d --wait redis
+# Simulate an existing signed-in owner upgrading from the previous release.
+db "insert into owner_keys(user_id,credential,public_key) values ('$WORKER_OWNER_ID','legacy','fixture')"
 stack run --rm --no-deps -T api node --input-type=module <tests/auth.mjs
 issue() {
   stack exec -T postgres psql -qAt -U hub_admin -d hub -v owner="$WORKER_OWNER_ID" <infra/stand/issue.sql

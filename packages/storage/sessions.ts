@@ -6,15 +6,24 @@ export const opaque = () => randomBytes(32).toString("base64url");
 const digest = (value: string) => createHash("sha256").update(value).digest();
 export const sessionLifetime = 8 * 3600;
 
+type Verifier = { id: string; hash: string };
+
 export function ownerSessions(sql: Sql, owner: string) {
 	const run = <T>(work: Parameters<typeof withOwner<T>>[2]) =>
 		withOwner(sql, owner, work);
 	return {
+		async needsPassword() {
+			return run(async (tx) => {
+				const rows = await tx`select 1 from owner_keys
+					where credential is not null and credential not like 'pw1.%'`;
+				return rows.length === 1;
+			});
+		},
 		async current() {
 			return run(async (tx) => {
-				const [row] = await tx<
-					{ credential: string; publicKey: string }[]
-				>`select credential,public_key as "publicKey" from owner_keys where credential is not null`;
+				const [row] = await tx<Verifier[]>`
+					select credential as id, public_key as hash from owner_keys
+					where credential like 'pw1.%' and length(public_key)=43`;
 				return row;
 			});
 		},
@@ -25,37 +34,41 @@ export function ownerSessions(sql: Sql, owner: string) {
 				return rows.length === 1;
 			});
 		},
-		async replace(code: string, id: string, publicKey: string) {
+		async replace(
+			code: string | undefined,
+			previous: string,
+			id: string,
+			hash: string,
+		) {
 			return run(async (tx) => {
-				const rows =
-					await tx`update owner_keys set credential=${id},public_key=${publicKey},ticket=null,deadline=null
- where ticket=${digest(code)} and deadline>clock_timestamp() and credential is distinct from ${id} returning user_id`;
+				// Lock the credential before validating the old session or ticket.
+				const [key] = await tx`select credential from owner_keys for update`;
+				if (!key) return false;
+				if (!code) {
+					if (!key.credential || key.credential.startsWith("pw1."))
+						return false;
+					const rows = await tx`select 1 from owner_sessions
+						where digest=${digest(previous)} and expires_at>clock_timestamp() for update`;
+					if (!rows.length) return false;
+				}
+				const rows = await tx`update owner_keys set credential=${id},
+					public_key=${hash},ticket=null,deadline=null,updated_at=now()
+					where ${!code} or (ticket=${digest(code ?? "")} and deadline>clock_timestamp())
+					returning user_id`;
 				if (!rows.length) return false;
 				await tx`delete from owner_sessions`;
-				await tx`delete from device_tokens`;
+				if (code) await tx`delete from device_tokens`;
 				return true;
 			});
 		},
-		async create(
-			credential: string,
-			counter: number,
-			previous?: string,
-			managedKey?: string,
-		) {
+		async create(active?: Verifier, previous?: string) {
 			const token = opaque();
 			return run(async (tx) => {
-				if (managedKey) {
-					const rows =
-						await tx`select 1 from owner_keys where credential=${credential} and public_key=${managedKey} for update`;
+				if (active) {
+					const rows = await tx`select 1 from owner_keys
+						where credential=${active.id} and public_key=${active.hash} for update`;
 					if (!rows.length) return null;
 				}
-				const accepted =
-					await tx`insert into passkey_counters(user_id,credential_id,counter)
- values(${owner},${credential},${counter})
- on conflict (user_id,credential_id) do update set counter=excluded.counter
- where passkey_counters.counter<excluded.counter or (passkey_counters.counter=0 and excluded.counter=0)
- returning user_id`;
-				if (!accepted.length) return null;
 				await tx`delete from owner_sessions where expires_at<=now() or digest=${digest(previous ?? "")}`;
 				await tx`insert into owner_sessions(user_id,digest,expires_at) values(${owner},${digest(token)},now()+${sessionLifetime}*interval '1 second')`;
 				return token;

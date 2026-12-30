@@ -26,12 +26,20 @@ const stamp = (iso: string | null) =>
 	iso
 		? `${new Date(iso).toLocaleString("ru", { timeZone: "UTC" })} UTC`
 		: "ещё не было";
-export const signIn = `<h1>Вход владельца</h1><article><h2>Личный кабинет</h2><p>Подтвердите вход зарегистрированным ключом доступа.</p><button id="login">Войти с ключом доступа</button><p role="status" id="notice"></p></article>
-<article><details><summary>Первый вход или замена ключа</summary>
-<p>Введите одноразовый код из защищённой консоли. После регистрации старый ключ, сеансы и доступ устройств будут отозваны.</p>
-<label>Код на 10 минут<input id="ticket" type="password" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false" style="width:100%;font-size:16px"></label>
-<button id="register">Создать ключ доступа</button><p id="result" role="status"></p></details></article>
-<article><h2>Установка на iPhone</h2><p>Откройте сайт в Safari, нажмите «Поделиться» → «На экран Домой» → «Добавить». В приложении войдите с тем же ключом.</p></article>`;
+const setup = `<form id="setup" method="post">
+<label>Новый пароль<input id="new-password" type="password" autocomplete="new-password" required minlength="15" maxlength="128"></label>
+<p>От 15 до 128 символов. Сохраните пароль в менеджере паролей.</p>
+<label>Повторите пароль<input id="repeat" type="password" autocomplete="new-password" required maxlength="128"></label>
+<button id="register">Сохранить пароль</button><p id="result" role="status"></p></form>`;
+export const signIn = `<h1>Вход владельца</h1><article><form id="signin" method="post">
+<label>Пароль<input id="password" type="password" autocomplete="current-password" required maxlength="128"></label>
+<button id="login">Войти</button><p role="status" id="notice"></p></form></article>
+<article><details><summary>Первый вход или сброс пароля</summary>
+<p>Получите одноразовый код в защищённой консоли. Сброс завершит все сеансы и отзовёт токены устройств.</p>
+<label>Код на 10 минут<input form="setup" id="ticket" type="password" required maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+${setup}</details></article>
+<article><h2>Установка на iPhone</h2><p>В Safari нажмите «Поделиться» → «На экран Домой» → «Добавить». В приложении используйте тот же пароль.</p></article>`;
+export const transition = `<h1>Установите пароль</h1><article><p>Вы уже вошли в кабинет. Задайте пароль для дальнейшего входа. Все текущие сеансы завершатся.</p>${setup}</article>`;
 export function dashboard(data: Overview, gmail: boolean) {
 	const cards = data.sources
 		.map((item) => {
@@ -60,11 +68,6 @@ export function browser() {
 	window.addEventListener("pageshow", (event) => {
 		if (event.persisted) location.reload();
 	});
-	const encode = (value: ArrayBuffer) =>
-		btoa(String.fromCharCode(...new Uint8Array(value)))
-			.replaceAll("+", "-")
-			.replaceAll("/", "_")
-			.replace(/=+$/, "");
 	const notice = document.querySelector("#notice") as HTMLElement;
 	async function request(url: string, method = "POST", data?: unknown) {
 		const res = await fetch(url, {
@@ -79,58 +82,45 @@ export function browser() {
 		notice.textContent =
 			"Не удалось выполнить запрос. Проверьте вход и повторите попытку.";
 	};
-	document.querySelector("#register")?.addEventListener("click", async () => {
-		const field = document.querySelector("#ticket") as HTMLInputElement;
+	const value = (id: string) =>
+		document.querySelector<HTMLInputElement>(id)?.value;
+	const setupForm = document.querySelector<HTMLFormElement>("#setup");
+	setupForm?.addEventListener("submit", async (event) => {
+		event.preventDefault();
 		const result = document.querySelector("#result") as HTMLElement;
-		const code = field.value.trim();
-		field.value = "";
+		const password = value("#new-password");
+		if (!password || Array.from(password.trim()).length < 15) {
+			result.textContent = "Введите хотя бы 15 символов без пробелов по краям.";
+			return;
+		}
+		if (password !== value("#repeat")) {
+			result.textContent = "Пароли не совпадают.";
+			return;
+		}
 		try {
-			const options = await request("/v1/auth/enroll", "POST", { code });
-			const publicKey =
-				PublicKeyCredential.parseCreationOptionsFromJSON(options);
-			const key = (await navigator.credentials.create({
-				publicKey,
-			})) as PublicKeyCredential;
-			const response = key.response as AuthenticatorAttestationResponse;
-			await request("/v1/auth/confirm", "POST", {
-				code,
-				id: key.id,
-				rawId: encode(key.rawId),
-				type: key.type,
-				clientExtensionResults: {},
-				response: {
-					clientDataJSON: encode(response.clientDataJSON),
-					attestationObject: encode(response.attestationObject),
-				},
-			});
-			result.textContent = "Ключ создан. Нажмите «Войти с ключом доступа».";
+			const code = value("#ticket")?.trim();
+			await request("/v1/auth/enroll", "POST", { code, password });
+			setupForm.reset();
+			location.replace("/login?created=1");
 		} catch {
-			result.textContent = "Проверьте код и поддержку ключей в Safari.";
+			result.textContent = "Проверьте код или сеанс и повторите через минуту.";
 		}
 	});
-	document.querySelector("#login")?.addEventListener("click", async () => {
+	const signin = document.querySelector<HTMLFormElement>("#signin");
+	if (signin && location.search === "?created=1") {
+		notice.textContent = "Пароль сохранён. Войдите в кабинет.";
+		history.replaceState(null, "", "/login");
+	}
+	signin?.addEventListener("submit", async (event) => {
+		event.preventDefault();
 		try {
-			const options = await request("/v1/auth/options");
-			const publicKey =
-				PublicKeyCredential.parseRequestOptionsFromJSON(options);
-			const credential = (await navigator.credentials.get({
-				publicKey,
-			})) as PublicKeyCredential;
-			const proof = credential.response as AuthenticatorAssertionResponse;
 			await request("/v1/auth/verify", "POST", {
-				id: credential.id,
-				rawId: encode(credential.rawId),
-				type: credential.type,
-				clientExtensionResults: {},
-				response: {
-					clientDataJSON: encode(proof.clientDataJSON),
-					authenticatorData: encode(proof.authenticatorData),
-					signature: encode(proof.signature),
-				},
+				password: value("#password"),
 			});
-			location.assign("/sources");
+			signin.reset();
+			location.replace("/sources");
 		} catch {
-			failure();
+			notice.textContent = "Проверьте пароль или повторите через минуту.";
 		}
 	});
 	document.querySelector("#logout")?.addEventListener("click", () =>

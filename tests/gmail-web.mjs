@@ -40,7 +40,7 @@ async function processFixture() {
 	return { app, sql, store };
 }
 let fixture = await processFixture();
-const session = await ownerSessions(fixture.sql, owner).create(randomUUID(), 0);
+const session = await ownerSessions(fixture.sql, owner).create();
 async function start() {
 	const res = await fixture.app.inject({
 		method: "POST",

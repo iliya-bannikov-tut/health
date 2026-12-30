@@ -3,7 +3,7 @@ import { storageService } from "../../packages/runtime/storage.ts";
 import { ownerSessions } from "../../packages/storage/sessions.ts";
 import { batches } from "./batches.ts";
 import { gmailRoutes } from "./gmail.ts";
-import { configSchema, installOwner } from "./passkey.ts";
+import { configSchema, installOwner } from "./owner.ts";
 import { apiHeaders } from "./v1.ts";
 
 const { app, sql, redis } = storageService();
@@ -12,7 +12,7 @@ if (process.env.OWNER_PASSKEY) {
 	try {
 		config = configSchema.parse(JSON.parse(process.env.OWNER_PASSKEY));
 	} catch {
-		throw new Error("Invalid owner passkey configuration");
+		throw new Error("Invalid owner login configuration");
 	}
 	const gmail = gmailConfig(config.origin);
 	if (gmail)
