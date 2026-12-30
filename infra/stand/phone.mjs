@@ -77,4 +77,4 @@ assert(times[18] < 2000);
 await js("document.querySelector('#logout').click()");
 await wait("!!document.querySelector('#login')", "logout");
 ws.close();
-console.log("HTTPS registration, signed login, private dashboard and logout at 360/390/1280 passed");
+console.log("HTTPS registration, password login, private dashboard and logout at 360/390/1280 passed");

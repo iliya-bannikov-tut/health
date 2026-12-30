@@ -42,7 +42,9 @@ try {
 	);
 	await visit("/v1/sources", 401, "GET", undefined, false);
 	assert.match((await visit("/login")).body, /Пароль/);
-	assert.match((await visit("/portal.js")).body, /credentials.get/);
+	const script = (await visit("/portal.js")).body;
+	assert.match(script, /\/v1\/auth\/verify/);
+	assert.doesNotMatch(script, /navigator\.credentials/);
 	await visit("/v1/settings", 403, "PATCH", { timezone: "UTC" }, true, false);
 	for (const data of [
 		{},
