@@ -16,7 +16,7 @@ cleanup() {
 trap cleanup EXIT
 export PATH="$tmp/usr/bin:$PATH"
 sudo apt-get update -qq
-(cd "$tmp"; apt-get download age caddy nginx rclone; for file in *.deb; do dpkg-deb -x "$file" .; done)
+(cd "$tmp"; apt-get download age caddy nginx; for file in *.deb; do dpkg-deb -x "$file" .; done)
 stack up --wait -d postgres redis
 stack run --rm -T migrate
 code=$(stack exec -T postgres psql -XqAt -U hub_admin -d hub -v owner="$WORKER_OWNER_ID" <infra/stand/issue.sql)
@@ -79,24 +79,27 @@ test "$(stack exec -T postgres psql -U hub_admin -d hub_restore -Atc 'select cou
 echo 'Restored database requires fresh owner verification'
 
 # Rehearse production scripts on this disposable Compose project only.
-# A local rclone destination exercises transfer and read-back, not remote retention.
-mkdir -m 700 "$tmp/out" "$tmp/vault" "$tmp/recovery"
-export RCLONE_CONFIG="$tmp/rclone.conf"
-touch "$RCLONE_CONFIG"
+mkdir -m 700 "$tmp/out" "$tmp/recovery"
 sed -e "s|/opt/personal-health-hub|$PWD|g;s|/var/backups/health|$tmp/out|g" \
     -e "s|/etc/health/recipients|$tmp/public|g;s|/etc/health/runtime.env|.env.example|g" \
-    -e "s|-p hub-stand |-p $project |g;s|health-vault:hub/|$tmp/vault/|g" \
+    -e "s|-p hub-stand |-p $project |g" \
     infra/stand/backup.sh >"$tmp/backup.sh"
-if grep -Eq 'health-vault:|/etc/health/|/var/backups/health|-p hub-stand ' "$tmp/backup.sh"; then exit 1; fi
+if grep -Eq 'rclone|health-vault:|/etc/health/|/var/backups/health|-p hub-stand ' "$tmp/backup.sh"; then exit 1; fi
+chmod 755 "$tmp/out"
+if bash "$tmp/backup.sh"; then exit 1; fi
+chmod 700 "$tmp/out"
 bash "$tmp/backup.sh"
-archives=("$tmp"/vault/*.dump.age)
+archives=("$tmp"/out/*.dump.age)
 test "${#archives[@]}" = 1
 name=$(basename "${archives[0]}")
-test -s "$tmp/vault/$name"
-cmp "$tmp/out/$name" "$tmp/vault/$name"
-cmp "$tmp/out/$name.sha256" "$tmp/vault/$name.sha256"
+test -s "$tmp/out/$name"
 test "$(stat -c %a "$tmp/out/$name")" = 600
-echo 'Backup upload and read-back with local rclone passed'
+test "$(stat -c %a "$tmp/out/$name.sha256")" = 600
+(cd "$tmp/out" && sha256sum -c "$name.sha256" >/dev/null)
+sed "s/^name=.*/name=$name/" "$tmp/backup.sh" >"$tmp/collision.sh"
+if bash "$tmp/collision.sh"; then exit 1; fi
+test -z "$(find "$tmp/out" -name '.pending.*' -print -quit)"
+echo 'Local encrypted backup, permissions and collision checks passed'
 
 stack exec -T postgres psql -U hub_admin -d hub -v ON_ERROR_STOP=1 \
   -c 'ALTER DATABASE hub_restore RENAME TO hub_restore_control'
@@ -110,14 +113,14 @@ sed -e "s|/etc/health/isolated-restore|$tmp/recovery/marker|g;s|/run/health-rest
     infra/stand/restore.sh >"$tmp/recovery/restore.sh"
 (
   cd "$tmp/recovery"
-  cp "$tmp/vault/$name.sha256" .
-  head -c 128 "$tmp/vault/$name" >"$name"
+  cp "$tmp/out/$name.sha256" .
+  head -c 128 "$tmp/out/$name" >"$name"
   touch marker
   if bash restore.sh "$name" >/dev/null 2>&1; then exit 1; fi
   sha256sum "$name" >"$name.sha256"
   if bash restore.sh "$name" >/dev/null 2>&1; then exit 1; fi
   test "$(docker exec "$cid" psql -U hub_admin -d hub -Atc "select count(*) from pg_database where datname='hub_restore'")" = 0
-  cp "$tmp/vault/$name" "$tmp/vault/$name.sha256" .
+  cp "$tmp/out/$name" "$tmp/out/$name.sha256" .
   bash restore.sh "$name"
 )
 test "$(stack exec -T postgres psql -U hub_admin -d hub_restore -Atc 'select count(*) from owner_keys where credential is null and ticket is null')" = 1

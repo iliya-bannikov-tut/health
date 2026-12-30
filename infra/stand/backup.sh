@@ -3,20 +3,20 @@ set -euo pipefail
 umask 077
 cd /opt/personal-health-hub
 out=/var/backups/health
-tmp=$(mktemp "$out/.pending.XXXXXXXX")
-trap 'rm -f -- "$tmp"' EXIT
-# The age identity never resides on the application server.
+[[ ! -L $out && $(stat -c '%u:%a' "$out") == "$(id -u):700" ]]
+tmp=$(mktemp -d "$out/.pending.XXXXXXXX")
+name="$(date -u +%Y%m%dT%H%M%SZ).dump.age"
+trap 'rm -f -- "$tmp/$name" "$tmp/$name.sha256"; rmdir "$tmp"' EXIT
+# Keep the decryption identity separate. No network destination.
 docker compose -p hub-stand -f infra/stand/compose.yaml --env-file /etc/health/runtime.env \
   exec -T postgres pg_dump -Fc -U hub_admin hub |
-  age -R /etc/health/recipients >"$tmp"
-test -s "$tmp"
-name="$(date -u +%Y%m%dT%H%M%SZ).dump.age"
+  age -R /etc/health/recipients >"$tmp/$name"
+test -s "$tmp/$name"
+(cd "$tmp" && sha256sum "$name" >"$name.sha256")
 cd "$out"
-mv -n "$tmp" "$name"
-test ! -e "$tmp"
-sha256sum "$name" >"$name.sha256"
-# Fixed, independently provisioned append-only remote.
-rclone copyto --immutable "$name" "health-vault:hub/$name"
-rclone copyto --immutable "$name.sha256" "health-vault:hub/$name.sha256"
-rclone cat "health-vault:hub/$name" | cmp - "$name"
-rclone cat "health-vault:hub/$name.sha256" | cmp - "$name.sha256"
+# No-clobber links on the same filesystem. Only a complete pair is usable.
+[[ ! -e $name.sha256 && ! -L $name.sha256 ]]
+ln -T "$tmp/$name" "$name"
+ln -T "$tmp/$name.sha256" "$name.sha256"
+sync -f "$out"
+sha256sum "$name" | cmp - "$name.sha256"
