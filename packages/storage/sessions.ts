@@ -45,7 +45,8 @@ export function ownerSessions(sql: Sql, owner: string) {
 				const [key] = await tx`select credential from owner_keys for update`;
 				if (!key) return false;
 				if (!code) {
-					if (!key.credential || key.credential.startsWith("pw1.")) return false;
+					if (!key.credential || key.credential.startsWith("pw1."))
+						return false;
 					const rows = await tx`select 1 from owner_sessions
 						where digest=${digest(previous)} and expires_at>clock_timestamp() for update`;
 					if (!rows.length) return false;

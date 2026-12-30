@@ -114,7 +114,9 @@ export function browser() {
 	signin?.addEventListener("submit", async (event) => {
 		event.preventDefault();
 		try {
-			await request("/v1/auth/verify", "POST", { password: value("#password") });
+			await request("/v1/auth/verify", "POST", {
+				password: value("#password"),
+			});
 			signin.reset();
 			location.replace("/sources");
 		} catch {

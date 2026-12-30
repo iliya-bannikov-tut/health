@@ -31,7 +31,10 @@ const password = z
 	});
 const login = z.strictObject({ password });
 const setup = login.extend({
-	code: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+	code: z
+		.string()
+		.regex(/^[a-f0-9]{64}$/)
+		.optional(),
 });
 
 function derive(value: string, salt: string) {

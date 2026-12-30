@@ -60,9 +60,13 @@ try {
 			cookie.sameSite === "Strict" &&
 			cookie.path === "/",
 	);
-	const overwrite = await post("enroll", { "__Host-hub": cookie.value }, {
-		password: randomUUID(),
-	});
+	const overwrite = await post(
+		"enroll",
+		{ "__Host-hub": cookie.value },
+		{
+			password: randomUUID(),
+		},
+	);
 	assert.equal(overwrite.statusCode, 401);
 	const session = { "__Host-hub": cookie.value };
 	assert.ok(await sessions.isOwnerSession(cookie.value));
@@ -117,7 +121,9 @@ try {
 		await tx`insert into owner_sessions(user_id,digest,expires_at) values(${owner},${hash(expiring)},now()-interval '1 second')`;
 	});
 	assert.equal(await sessions.isOwnerSession(expiring), false);
-	console.log("Password migration, origin, replay, session and device checks passed");
+	console.log(
+		"Password migration, origin, replay, session and device checks passed",
+	);
 } finally {
 	await app.close();
 }

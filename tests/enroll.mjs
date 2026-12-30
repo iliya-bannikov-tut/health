@@ -34,7 +34,11 @@ try {
 	assert.equal(await sessions.isOwnerSession(session), false);
 	assert.equal(await sessions.create(old), null);
 	assert.equal(
-		await sessions.ingestion("POST", "/v1/health/batches", `Bearer ${device.token}`),
+		await sessions.ingestion(
+			"POST",
+			"/v1/health/batches",
+			`Bearer ${device.token}`,
+		),
 		null,
 	);
 	const active = await sessions.current();
@@ -42,7 +46,10 @@ try {
 	const ok = await post("verify", {}, { password });
 	assert.equal(ok.statusCode, 204);
 	assert.ok(!ok.body.includes(password));
-	assert.equal((await post("logout", { "__Host-hub": ok.cookies[0].value })).statusCode, 204);
+	assert.equal(
+		(await post("logout", { "__Host-hub": ok.cookies[0].value })).statusCode,
+		204,
+	);
 	console.log("Password reset and credential revocation passed");
 } finally {
 	await app.close();
