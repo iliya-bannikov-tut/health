@@ -7,7 +7,7 @@
 		-Server
 	}
 	redir / /sources 303
-	@stand path /sources /login /portal.js /icon.svg /manifest.webmanifest /v1/auth/options /v1/auth/verify /v1/auth/enroll /v1/auth/confirm /v1/auth/logout /v1/sources* /v1/settings*
+	@stand path /sources /login /portal.js /icon.svg /manifest.webmanifest /v1/auth/verify /v1/auth/enroll /v1/auth/logout /v1/sources* /v1/settings*
 	handle @stand {
 		request_body {
 			max_size 32KB

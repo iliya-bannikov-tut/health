@@ -1055,143 +1055,9 @@
         }
       }
     },
-    "/v1/auth/options": {
-      "post": {
-        "summary": "Получить одноразовый challenge passkey",
-        "parameters": [
-          {
-            "name": "Origin",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uri"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Успешно",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "challenge",
-                    "rpId",
-                    "allowCredentials",
-                    "userVerification"
-                  ],
-                  "properties": {
-                    "challenge": {
-                      "type": "string",
-                      "pattern": "^[A-Za-z0-9_-]+$",
-                      "maxLength": 2048
-                    },
-                    "rpId": {
-                      "type": "string"
-                    },
-                    "allowCredentials": {
-                      "type": "array",
-                      "items": {
-                        "type": "object"
-                      }
-                    },
-                    "userVerification": {
-                      "const": "required"
-                    }
-                  }
-                }
-              }
-            },
-            "headers": {
-              "X-Trace-Id": {
-                "schema": {
-                  "type": "string",
-                  "format": "uuid"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Запрос отклонён",
-            "headers": {
-              "X-Trace-Id": {
-                "schema": {
-                  "type": "string",
-                  "format": "uuid"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Недопустимый Host, Origin или Authorization",
-            "headers": {
-              "X-Trace-Id": {
-                "schema": {
-                  "type": "string",
-                  "format": "uuid"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Превышен лимит запросов",
-            "headers": {
-              "X-Trace-Id": {
-                "schema": {
-                  "type": "string",
-                  "format": "uuid"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Временно недоступно",
-            "headers": {
-              "X-Trace-Id": {
-                "schema": {
-                  "type": "string",
-                  "format": "uuid"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        },
-        "security": []
-      }
-    },
     "/v1/auth/verify": {
       "post": {
-        "summary": "Проверить утверждение WebAuthn и открыть сессию",
+        "summary": "Вход владельца по паролю",
         "parameters": [
           {
             "name": "Origin",
@@ -1200,14 +1066,6 @@
             "schema": {
               "type": "string",
               "format": "uri"
-            }
-          },
-          {
-            "name": "__Host-challenge",
-            "in": "cookie",
-            "required": true,
-            "schema": {
-              "type": "string"
             }
           }
         ],
@@ -1300,6 +1158,9 @@
               }
             }
           },
+          "429": {
+            "description": "Лимит запросов"
+          },
           "503": {
             "description": "Временно недоступно",
             "headers": {
@@ -1326,77 +1187,20 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string",
-                    "pattern": "^[A-Za-z0-9_-]+$",
-                    "maxLength": 2048
-                  },
-                  "rawId": {
-                    "type": "string",
-                    "pattern": "^[A-Za-z0-9_-]+$",
-                    "maxLength": 2048
-                  },
-                  "type": {
-                    "const": "public-key"
-                  },
-                  "authenticatorAttachment": {
-                    "enum": [
-                      "platform",
-                      "cross-platform"
-                    ]
-                  },
-                  "clientExtensionResults": {
-                    "type": "object",
-                    "maxProperties": 0
-                  },
-                  "response": {
-                    "type": "object",
-                    "properties": {
-                      "clientDataJSON": {
-                        "type": "string",
-                        "pattern": "^[A-Za-z0-9_-]+$",
-                        "maxLength": 2048
-                      },
-                      "authenticatorData": {
-                        "type": "string",
-                        "pattern": "^[A-Za-z0-9_-]+$",
-                        "maxLength": 2048
-                      },
-                      "signature": {
-                        "type": "string",
-                        "pattern": "^[A-Za-z0-9_-]+$",
-                        "maxLength": 2048
-                      },
-                      "userHandle": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "pattern": "^[A-Za-z0-9_-]+$",
-                            "maxLength": 2048
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      }
-                    },
-                    "required": [
-                      "clientDataJSON",
-                      "authenticatorData",
-                      "signature"
-                    ],
-                    "additionalProperties": false
-                  }
-                },
+                "additionalProperties": false,
                 "required": [
-                  "id",
-                  "rawId",
-                  "type",
-                  "response",
-                  "clientExtensionResults"
+                  "password"
                 ],
-                "additionalProperties": false
+                "properties": {
+                  "password": {
+                    "type": "string",
+                    "format": "password",
+                    "writeOnly": true,
+                    "minLength": 15,
+                    "maxLength": 128,
+                    "description": "От 15 символов без учёта крайних пробелов, до 128 кодовых единиц UTF-16"
+                  }
+                }
               }
             }
           }
@@ -2806,11 +2610,11 @@
     },
     "/login": {
       "get": {
-        "summary": "Вход с ключом доступа",
+        "summary": "Вход по паролю",
         "security": [],
         "responses": {
           "200": {
-            "description": "Вход с ключом доступа"
+            "description": "Вход по паролю"
           }
         }
       }
@@ -2850,112 +2654,157 @@
     },
     "/v1/auth/enroll": {
       "post": {
-        "security": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "code": {
-                    "type": "string",
-                    "pattern": "^[a-f0-9]{64}$"
-                  }
-                },
-                "required": [
-                  "code"
-                ],
-                "additionalProperties": false
-              }
+        "summary": "Установка по коду или однократный переход из старой сессии",
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uri"
             }
           }
-        },
-        "responses": {
-          "200": {
-            "description": "WebAuthn creation options"
-          },
-          "401": {
-            "description": "Отказ"
-          },
-          "403": {
-            "description": "Запрещено"
-          },
-          "429": {
-            "description": "Лимит запросов"
-          }
-        }
-      }
-    },
-    "/v1/auth/confirm": {
-      "post": {
-        "security": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "code": {
-                    "type": "string",
-                    "pattern": "^[a-f0-9]{64}$"
-                  },
-                  "id": {
-                    "type": "string"
-                  },
-                  "rawId": {
-                    "type": "string"
-                  },
-                  "type": {
-                    "const": "public-key"
-                  },
-                  "clientExtensionResults": {
-                    "type": "object",
-                    "maxProperties": 0
-                  },
-                  "response": {
-                    "type": "object",
-                    "required": [
-                      "clientDataJSON",
-                      "attestationObject"
-                    ],
-                    "properties": {
-                      "clientDataJSON": {
-                        "type": "string"
-                      },
-                      "attestationObject": {
-                        "type": "string"
-                      }
-                    },
-                    "additionalProperties": false
-                  }
-                },
-                "required": [
-                  "code",
-                  "id",
-                  "rawId",
-                  "type",
-                  "clientExtensionResults",
-                  "response"
-                ],
-                "additionalProperties": false
-              }
-            }
-          }
-        },
+        ],
         "responses": {
           "204": {
-            "description": "Ключ сохранён"
+            "description": "Сессия изменена",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Запрос отклонён",
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Отказ"
+            "description": "Подтверждение не принято или сессия недействительна",
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Запрещено"
+            "description": "Недопустимый Host, Origin или Authorization",
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Слишком большое тело",
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "429": {
             "description": "Лимит запросов"
+          },
+          "503": {
+            "description": "Временно недоступно",
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "password"
+                ],
+                "properties": {
+                  "password": {
+                    "type": "string",
+                    "format": "password",
+                    "writeOnly": true,
+                    "minLength": 15,
+                    "maxLength": 128,
+                    "description": "От 15 символов без учёта крайних пробелов, до 128 кодовых единиц UTF-16"
+                  },
+                  "code": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$",
+                    "writeOnly": true
+                  }
+                }
+              }
+            }
           }
         }
       }

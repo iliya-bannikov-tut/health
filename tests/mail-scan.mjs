@@ -18,7 +18,7 @@ const run = (fn) => withOwner(sql, owner, fn);
 try {
 	const store = gmailStore(sql, owner);
 	const sessions = ownerSessions(sql, owner),
-		session = await sessions.create(randomUUID(), 0);
+		session = await sessions.create();
 	const digest = createHash("sha256").update(session).digest();
 	const flow = randomUUID();
 	await store.start(flow, digest);

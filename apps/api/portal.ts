@@ -3,7 +3,7 @@ import type { Sql } from "postgres";
 import { z } from "zod";
 import type { ownerSessions } from "../../packages/storage/sessions.ts";
 import { sourceStore } from "../../packages/storage/sources.ts";
-import { browser, dashboard, signIn } from "../web/portal.ts";
+import { browser, dashboard, signIn, transition } from "../web/portal.ts";
 import { icon, manifest, page } from "../web/sources.ts";
 
 export function portal(
@@ -36,6 +36,11 @@ export function portal(
 		const session = req.cookies["__Host-hub"];
 		if (!session || !(await sessions.isOwnerSession(session)))
 			return r.redirect("/login", 303);
+		if ((await sessions.needsPassword()) && !req.headers.authorization)
+			return r
+				.headers(headers)
+				.type("text/html; charset=utf-8")
+				.send(page(false, false, undefined, transition));
 		const q = z
 			.object({
 				result: z.enum(["queued", "denied", "error", "expired"]).optional(),

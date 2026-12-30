@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { installOwner } from "./apps/api/passkey.js";
+import { installOwner } from "./apps/api/owner.js";
 import { storageService } from "./packages/runtime/storage.js";
 import { ingest } from "./packages/storage/ingest.js";
 import { withOwner } from "./packages/storage/owner.js";
@@ -13,15 +13,9 @@ const host = "hub.example.org",
 const { app, sql, redis } = storageService();
 const sessions = ownerSessions(sql, owner);
 const store = sourceStore(sql, owner);
-installOwner(
-	app,
-	{ origin, owner, credential: "fixture", publicKey: "fixture" },
-	redis,
-	sessions,
-	sql,
-);
+installOwner(app, { origin, owner, managed: true }, redis, sessions, sql);
 try {
-	const session = await sessions.create(randomUUID(), 0);
+	const session = await sessions.create();
 	async function visit(
 		url,
 		code = 200,
@@ -47,7 +41,7 @@ try {
 		"/login",
 	);
 	await visit("/v1/sources", 401, "GET", undefined, false);
-	assert.match((await visit("/login")).body, /Войти с ключом/);
+	assert.match((await visit("/login")).body, /Пароль/);
 	assert.match((await visit("/portal.js")).body, /credentials.get/);
 	await visit("/v1/settings", 403, "PATCH", { timezone: "UTC" }, true, false);
 	for (const data of [

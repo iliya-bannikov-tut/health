@@ -16,7 +16,7 @@ apiHeaders(app, `https://${host}`);
 batches(app, sql, redis, sessions);
 try {
 	if (redis.status !== "ready") await once(redis, "ready");
-	const session = await sessions.create(randomUUID(), 0);
+	const session = await sessions.create();
 	const device = randomUUID();
 	const { token } = await sessions.device(session, device, false);
 	const send = (payload, key = randomUUID(), headers = {}) =>
